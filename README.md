@@ -10,8 +10,9 @@ status light.
   right. The outer line is the week, the inner line the 5-hour session. The rings
   turn grey when no new numbers arrive.
 
-It never takes a click or the keyboard, and it hides in full-screen apps. The leaf
-in the menu bar switches the rings and the colour on and off.
+It never takes a click or the keyboard. In full-screen apps the rings hide and the
+colour stays, on the black strip beside the notch. The leaf in the menu bar switches
+the rings, the colour, and the colour in full screen on and off.
 
 ## Needs
 
@@ -42,7 +43,7 @@ Tests: `tests/run.sh`. To check the app on the real screen, from a normal deskto
 | `Sources/App.swift` | starts everything, the two-second timer, the menu bar icon |
 | `Sources/Load.swift` | reads CPU, GPU and memory, and picks their colours |
 | `Sources/Usage.swift` | reads the usage |
-| `Sources/Screen.swift` | finds the notch; the see-through window |
+| `Sources/Screen.swift` | finds the notch, tells full screen from a desktop; the see-through window |
 | `Sources/GlowWindow.swift` | draws the colour |
 | `Sources/RingsWindow.swift` | draws the rings |
 

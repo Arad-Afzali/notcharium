@@ -3,7 +3,9 @@ import AppKit
 /// CPU, GPU and memory as soft colour behind the menu bar's words. CPU comes in from
 /// the left corner, GPU from the right, and memory spreads from the notch to both sides.
 final class Glow {
-    let window = ClearWindow(level: 23)   // the menu bar's own windows are 24 and 25
+    let window = ClearWindow(level: Glow.behind)
+    static let behind = 23    // behind the menu bar and its words
+    static let between = 24   // ordered front: before the black of full screen, behind the words
     private let root = CALayer(), fade = CAGradientLayer()
     private let cpu = CAGradientLayer(), gpu = CAGradientLayer(), left = CAGradientLayer(), right = CAGradientLayer()
     private var shown = Load()
