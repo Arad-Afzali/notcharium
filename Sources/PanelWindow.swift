@@ -4,7 +4,9 @@ import WebKit
 /// The panel with the three large widgets. The black of the notch itself grows into it, and
 /// shrinks back. The widgets are Agent Terrarium's own (see panel/build.py), in a web page.
 final class Panel: NSObject, WKNavigationDelegate {
-    static let size = CGSize(width: 972, height: 366)   // three widgets of 304, 14 apart, 16 around
+    /// Widgets of 304 points, 14 apart, with 16 around them.
+    static func size(_ widgets: Int) -> CGSize { CGSize(width: 304 * widgets + 14 * (widgets - 1) + 32, height: 366) }
+    private var size = Panel.size(3)
     private static let shade: CGFloat = 44              // room for the shadow
     let window = ClearWindow(level: 27)
     private let black = CALayer(), cut = CALayer(), page: WKWebView   // cut: the widgets show only on the black
@@ -48,17 +50,20 @@ final class Panel: NSObject, WKNavigationDelegate {
         if let file = Bundle.main.url(forResource: "panel", withExtension: "html") { page.loadFileURL(file, allowingReadAccessTo: file) }
     }
 
-    func place(_ t: Top) {
-        let shade = Panel.shade, wide = Panel.size.width + 2 * shade, high = Panel.size.height + shade
+    func place(_ t: Top, widgets: Int) {
+        size = Panel.size(max(1, widgets))
+        let shade = Panel.shade, wide = size.width + 2 * shade, high = size.height + shade
         let middle = t.frame.minX + (t.notch.lowerBound + t.notch.upperBound) / 2
         window.setFrame(CGRect(x: middle - wide / 2, y: t.frame.maxY - high, width: wide, height: high), display: true)
         let width = t.notch.upperBound - t.notch.lowerBound
         notch = CGRect(x: (wide - width) / 2, y: high - 38, width: width, height: 38)
-        top = CGRect(x: middle - Panel.size.width / 2, y: t.frame.maxY - Panel.size.height, width: Panel.size.width, height: Panel.size.height + 2)
+        top = CGRect(x: middle - size.width / 2, y: t.frame.maxY - size.height, width: size.width, height: size.height + 2)
         inside.frame = CGRect(x: 0, y: 0, width: wide, height: high)
-        page.frame = CGRect(x: shade + 16, y: shade + 18, width: 940, height: 304)
-        if !isOpen { shape(notch, 11, 0, seconds: 0) }
+        page.frame = CGRect(x: shade + 16, y: shade + 18, width: size.width - 32, height: 304)
+        isOpen ? shape(grown, 34, 0.5, seconds: 0) : shape(notch, 11, 0, seconds: 0)
     }
+
+    private var grown: CGRect { CGRect(x: Panel.shade, y: Panel.shade, width: size.width, height: size.height) }
 
     /// Where the mouse keeps the panel open.
     var area: CGRect { top }
@@ -70,7 +75,7 @@ final class Panel: NSObject, WKNavigationDelegate {
         update(state)
         window.show(true)
         touch(true)
-        shape(CGRect(x: Panel.shade, y: Panel.shade, width: Panel.size.width, height: Panel.size.height), 34, 0.5, seconds: 0.36)
+        shape(grown, 34, 0.5, seconds: 0.36)
         fade(to: 1, after: 0.08, seconds: 0.2)
     }
 
@@ -142,7 +147,7 @@ final class Panel: NSObject, WKNavigationDelegate {
     /// For the self-test: what the page shows.
     func words(_ done: @escaping (String) -> Void) {
         page.callAsyncJavaScript("""
-            return [...document.querySelectorAll(".tile")].map((t) => t.innerText.replace(/\\s+/g, " ").trim()).join(" | ")
+            return [...document.querySelectorAll(".tile:not([hidden])")].map((t) => t.innerText.replace(/\\s+/g, " ").trim()).join(" | ")
               + " | visible: " + document.visibilityState + ", clipped: " + [...document.querySelectorAll(".tile")].some((t) => t.scrollHeight > t.clientHeight + 1);
             """, in: nil, in: .defaultClient) { done((try? $0.get() as? String) ?? "no answer") }
     }
@@ -161,6 +166,8 @@ final class Hover {
         self.touch = touch
         self.turn = turn
     }
+
+    var wait = 0.12   // seconds on the notch before it opens
 
     var on = false {
         didSet {
@@ -190,7 +197,7 @@ final class Hover {
             self.turn(here)
         }
         change = act
-        DispatchQueue.main.asyncAfter(deadline: .now() + (here ? 0.12 : 0.26), execute: act)
+        DispatchQueue.main.asyncAfter(deadline: .now() + (here ? wait : 0.26), execute: act)
         // over the open panel no movements arrive, so look by itself until the mouse has left
         timer?.invalidate()
         if here {

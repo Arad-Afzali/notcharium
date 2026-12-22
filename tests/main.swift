@@ -37,6 +37,36 @@ let old = Terrarium.panel(file, settings: nil, load: Load(cpu: 20, gpu: 5, memor
 check("an old heat is left out", old?["heat"] == nil && old?["cpu"] as? Double == 20)
 check("without any file the page still gets the load", Set(Terrarium.panel(nil, settings: nil, load: Load(), now: now).keys) == ["updated", "mac"])
 
+// the colour's fade downwards
+let down = (0...100).map { Glow.fade(at: Double($0) / 100) }, steps = zip(down, down.dropFirst()).map { $0 - $1 }
+check("the fade starts full and arrives at nothing", down[0] == 1 && down[100] == 0)
+check("it only gets softer, and slows down evenly, without a kink", steps.allSatisfy { $0 >= 0 } && zip(steps, steps.dropFirst()).allSatisfy { $0 >= $1 && $0 - $1 < 0.001 })
+
+// what is chosen in Settings
+let name = "terrarium-notch-tests", store = UserDefaults(suiteName: name)!
+store.removePersistentDomain(forName: name)
+let first = Options(store)
+check("at first everything is on, at normal strength", first.rings && first.claudeRing && first.antigravityRing && first.glow && first.cpu
+    && first.gpu && first.memory && first.panel && first.widgets == ["claude", "mac", "antigravity"] && first.strength == .normal && first.wait == .none)
+var announced = 0
+let ear = NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: nil) { _ in announced += 1 }
+_ = Options(store)
+check("reading the choices does not announce a change", announced == 0)
+NotificationCenter.default.removeObserver(ear)
+for key in Options.switches {
+    store.set(false, forKey: key)
+    check("switching off \(key) is noticed", Options(store) != first)
+    store.removeObject(forKey: key)
+}
+store.set("Strong", forKey: "strength")
+store.set("After a second", forKey: "wait")
+check("strength and wait are kept", Options(store).strength == .strong && Options(store).wait == .long)
+store.set("nonsense", forKey: "strength")
+check("an unknown strength is the normal one", Options(store).strength == .normal)
+store.removePersistentDomain(forName: name)
+check("the strongest colour stays within what can be drawn", Options.Strength.strong.factor * Glow.strength(at: 0, percent: 100) <= 1)
+check("the panel is as wide as its widgets", [1, 2, 3].map { Panel.size($0).width } == [336, 654, 972])
+
 // load
 let mean = Load.average([Load(cpu: 10, gpu: 0, memory: 40), Load(cpu: 20, gpu: 30, memory: 40), Load(cpu: 60, gpu: 0, memory: 43, pressure: 1)])
 check("averages the reads and keeps the newest pressure", mean == Load(cpu: 30, gpu: 10, memory: 41, pressure: 1))

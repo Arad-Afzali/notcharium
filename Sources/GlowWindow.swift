@@ -11,7 +11,7 @@ import QuartzCore
 final class Glow {
     let window = ClearWindow(level: 26)
     private let layer = CAMetalLayer()
-    private var width = 0, height = 0, quarter = 0, notch = 0..<0
+    private var width = 0, height = 0, quarter = 0, notch = 0..<0, grain: [UInt32] = []
     private var shown = Look(Load()), goal = Look(Load()), from = Look(Load()), began = 0.0, timer: Timer?
 
     /// Three percentages with their colours, as numbers that can glide.
@@ -46,10 +46,14 @@ final class Glow {
     var light = false { didSet { if light != oldValue { draw() } } }
     private var cover: Double { light ? 1 : 0.35 }
 
+    /// Which of the three are drawn, and how strong.
+    var options = Options()
+
     func place(_ top: Top) {
-        // half a pixel row for each point is plenty for something this soft
-        width = Int(top.frame.width) / 2
-        height = Int(top.bar)
+        // sideways it is so soft that a quarter of the pixels is plenty; downwards it gets them all
+        let size = (Int(top.frame.width) / 2, Int(top.bar) * 2)
+        if size != (width, height) { grain = Glow.grain(size.0, size.1) }
+        (width, height) = size
         quarter = width / 4
         notch = Int(top.notch.lowerBound / 2)..<Int((top.notch.upperBound / 2).rounded(.up))
         window.setFrame(CGRect(x: top.frame.minX, y: top.frame.maxY - top.bar, width: top.frame.width, height: top.bar), display: true)
@@ -85,44 +89,71 @@ final class Glow {
 
     /// The strip as blue, green, red and cover, one byte each.
     private func picture() -> [UInt32] {
-        // whole numbers up to 65535, since this runs for every frame of a glide
-        var column = [(b: UInt32, g: UInt32, r: UInt32, a: UInt32)](repeating: (0, 0, 0, 0), count: width)
+        // Whole numbers, since this runs for every frame of a glide: colours up to 65280, the
+        // fade up to 4096. `deep` is the colour it turns to on the way down, richer and darker,
+        // so that it stays a colour and does not go grey.
+        struct Column { var b: UInt32 = 0, g: UInt32 = 0, r: UInt32 = 0, a: UInt32 = 0, deepB: UInt32 = 0, deepG: UInt32 = 0, deepR: UInt32 = 0, reach: Float = 0 }
+        var columns = [Column](repeating: Column(), count: width)
         func fill(_ item: Int, _ range: Range<Int>, fromRight: Bool) {
-            let c = shown.colors[item], n = Double(range.count)
+            let c = shown.colors[item], deep = Glow.deep(c), n = Double(range.count), percent = shown.values[item]
+            let full = Glow.strength(at: 0, percent: percent)
             for x in range {
                 let along = (Double(fromRight ? range.upperBound - x : x - range.lowerBound) - (fromRight ? 0.5 : -0.5)) / n
-                let s = Glow.strength(at: along, percent: shown.values[item])
-                column[x] = (UInt32(c[2] * s * 65535), UInt32(c[1] * s * 65535), UInt32(c[0] * s * 65535), UInt32(s * cover * 65535))
+                let share = Glow.strength(at: along, percent: percent)
+                guard share > 0 else { continue }
+                let s = share * options.strength.factor * 65280   // never over 65280
+                // the colour also gets shallower towards its end, so it closes in a curve, not a box
+                columns[x] = Column(b: UInt32(c[2] * s), g: UInt32(c[1] * s), r: UInt32(c[0] * s), a: UInt32(s * cover),
+                                    deepB: UInt32(deep[2] * s), deepG: UInt32(deep[1] * s), deepR: UInt32(deep[0] * s),
+                                    reach: Float(1024 / (0.6 + 0.4 * share / full)))
             }
         }
-        fill(0, 0..<quarter, fromRight: false)
-        fill(1, (width - quarter)..<width, fromRight: true)
-        fill(2, quarter..<notch.lowerBound, fromRight: true)
-        fill(2, notch.upperBound..<(width - quarter), fromRight: false)
+        if options.cpu { fill(0, 0..<quarter, fromRight: false) }
+        if options.gpu { fill(1, (width - quarter)..<width, fromRight: true) }
+        if options.memory {
+            fill(2, quarter..<notch.lowerBound, fromRight: true)
+            fill(2, notch.upperBound..<(width - quarter), fromRight: false)
+        }
         var pixels = [UInt32](repeating: 0, count: width * height)
         for y in 0..<height {
-            let fade = UInt32(Glow.fade(at: (Double(y) + 0.5) / Double(height)) * 255), half: UInt32 = 32768
-            for x in 0..<width where column[x].a > 0 {
-                let c = column[x]
-                let b = (c.b * fade + half) >> 16, g = (c.g * fade + half) >> 16
-                let r = (c.r * fade + half) >> 16, a = (c.a * fade + half) >> 16
-                pixels[y * width + x] = b | g << 8 | r << 16 | a << 24
+            let down = (Float(y) + 0.5) / Float(height)
+            for x in 0..<width where columns[x].a > 0 {
+                let c = columns[x], step = Int(down * c.reach)
+                guard step < 1024 else { continue }
+                let fade = Glow.fades[step], rest = 4096 - fade, grain = self.grain[y * width + x]
+                let b = (((c.b * fade + c.deepB * rest) >> 12) * fade + grain) >> 20
+                let g = (((c.g * fade + c.deepG * rest) >> 12) * fade + grain) >> 20
+                let r = (((c.r * fade + c.deepR * rest) >> 12) * fade + grain) >> 20
+                pixels[y * width + x] = b | g << 8 | r << 16 | ((c.a * fade + grain) >> 20) << 24
             }
         }
         return pixels
     }
 
-    /// Strongest along the top edge.
-    static func fade(at y: Double) -> Double { y < 0.45 ? 1 - 0.73 * y / 0.45 : 0.27 - 0.258 * (y - 0.45) / 0.55 }
+    /// Strongest along the top edge, then one smooth curve that arrives at nothing without an edge.
+    static func fade(at y: Double) -> Double { pow(1 - min(1, max(0, y)), 2.2) }
+    private static let fades = (0..<1024).map { UInt32(fade(at: Double($0) / 1024) * 4096) }
 
-    /// Strong for most of its length, then a soft end over the last fifth (never less
-    /// than 12 of the 100 percent) that reaches zero exactly at the number.
+    static func deep(_ color: [Double]) -> [Double] {
+        let top = color.max() ?? 0
+        return color.map { top > 0 ? 0.92 * top * pow($0 / top, 1.8) : 0 }
+    }
+
+    /// A fine fixed pattern that decides which way each pixel is rounded. Without it so soft a
+    /// fade would show as bands, since a screen has only 255 steps.
+    private static func grain(_ width: Int, _ height: Int) -> [UInt32] {
+        func part(_ v: Double) -> Double { v - v.rounded(.down) }
+        return (0..<width * height).map { i in
+            UInt32(part(52.9829189 * part(0.06711056 * Double(i % width) + 0.00583715 * Double(i / width))) * 1_048_575)
+        }
+    }
+
+    /// Full for most of its length, then a soft end over the last third (never less than 14 of
+    /// the 100 percent) that starts and stops gently and reaches zero exactly at the number.
     static func strength(at x: Double, percent: Double) -> Double {
-        let p = min(100, max(0, percent)), end = p / 100, soft = min(end, max(0.12, end * 0.22))
+        let p = min(100, max(0, percent)), end = p / 100, soft = min(end, max(0.14, end * 0.34))
         guard end > 0, x >= 0, x < end else { return 0 }
-        let places = [0, end - soft, end - soft * 0.62, end - soft * 0.3, end], shares = [1, 0.92, 0.68, 0.24, 0]
-        let i = places.lastIndex { $0 <= x }!
-        let part = (x - places[i]) / (places[i + 1] - places[i])
-        return min(1, p / 5) * 0.66 * (shares[i] + (shares[i + 1] - shares[i]) * part)
+        let t = max(0, (x - (end - soft)) / soft)
+        return min(1, p / 5) * 0.66 * (1 - t * t * t * (t * (t * 6 - 15) + 10))
     }
 }

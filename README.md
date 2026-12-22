@@ -11,12 +11,22 @@ status light.
   turn grey when no new numbers arrive.
 - **Three widgets when you hover:** point at the notch or a ring and the notch grows
   into a panel with Agent Terrarium's large Claude, Mac and Antigravity widgets. It
-  closes when the mouse leaves.
+  closes when the mouse leaves. The rings hide while it is open.
 
 All of it stands still, like the notch itself: it looks the same on every desktop and in
 full-screen apps, and does not move while those slide past. The app never takes the
-keyboard, and takes clicks only on the open panel. The leaf in the menu bar switches the
-rings, the colour and the panel on and off.
+keyboard, and takes clicks only on the open panel.
+
+## Settings
+
+The leaf in the menu bar has the main switches and *Settings*. Opening the app again while
+it runs shows Settings too, for when the menu bar has no room for the leaf.
+
+- Start at login. macOS starts the app from where it is now, so switch this on again after
+  moving it.
+- The colour: CPU, GPU and memory one by one, and how strong.
+- The rings: Claude's and Antigravity's one by one.
+- The panel: which of the three widgets, and how soon it opens.
 
 ## Needs
 
@@ -48,6 +58,7 @@ Tests: `tests/run.sh`. To check the app on the real screen, from a normal deskto
 | File | What it does |
 |---|---|
 | `Sources/App.swift` | starts everything, the two-second timer, the menu bar icon |
+| `Sources/Settings.swift` | what can be chosen, the Settings window, start at login |
 | `Sources/Load.swift` | reads CPU, GPU and memory, and picks their colours |
 | `Sources/Usage.swift` | reads the usage |
 | `Sources/Screen.swift` | finds the notch; the see-through window and the fixed layer that holds it |

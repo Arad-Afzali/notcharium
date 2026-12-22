@@ -1,0 +1,135 @@
+import ServiceManagement
+import SwiftUI
+
+/// What can be chosen in the menu and in Settings. macOS keeps it between starts.
+struct Options: Equatable {
+    enum Strength: String, CaseIterable {
+        case soft = "Soft", normal = "Normal", strong = "Strong"
+        var factor: Double { self == .soft ? 0.6 : self == .normal ? 1 : 1.4 }
+    }
+    enum Wait: String, CaseIterable {
+        case none = "Right away", short = "After a moment", long = "After a second"
+        var seconds: Double { self == .none ? 0.12 : self == .short ? 0.45 : 1 }
+    }
+
+    var rings, claudeRing, antigravityRing: Bool
+    var glow, cpu, gpu, memory: Bool, strength: Strength
+    var panel: Bool, widgets: [String], wait: Wait   // the widgets by their names in the page
+
+    static let switches = ["rings", "claudeRing", "antigravityRing", "glow", "cpu", "gpu", "memory",
+                           "panel", "claudeWidget", "macWidget", "antigravityWidget"]
+
+    init(_ store: UserDefaults = .standard) {
+        // a switch never touched is on. (Registering that as a default would announce a change
+        // each time, and the app reads this again at every change.)
+        func on(_ key: String) -> Bool { store.object(forKey: key) == nil || store.bool(forKey: key) }
+        rings = on("rings")
+        claudeRing = on("claudeRing")
+        antigravityRing = on("antigravityRing")
+        glow = on("glow")
+        cpu = on("cpu")
+        gpu = on("gpu")
+        memory = on("memory")
+        strength = Strength(rawValue: store.string(forKey: "strength") ?? "") ?? .normal
+        panel = on("panel")
+        widgets = ["claude", "mac", "antigravity"].filter { on($0 + "Widget") }
+        wait = Wait(rawValue: store.string(forKey: "wait") ?? "") ?? .none
+    }
+}
+
+/// Starting with the Mac, through macOS's own list of login items.
+enum Login {
+    static var on: Bool { SMAppService.mainApp.status == .enabled }
+    static var blocked: Bool { SMAppService.mainApp.status == .requiresApproval }
+    static func set(_ on: Bool) {
+        do { on ? try SMAppService.mainApp.register() : try SMAppService.mainApp.unregister() }
+        catch { NSLog("start at login: %@", "\(error)") }
+    }
+}
+
+struct SettingsView: View {
+    @State private var login = Login.on
+    @State private var blocked = Login.blocked
+    @AppStorage("rings") private var rings = true
+    @AppStorage("claudeRing") private var claudeRing = true
+    @AppStorage("antigravityRing") private var antigravityRing = true
+    @AppStorage("glow") private var glow = true
+    @AppStorage("cpu") private var cpu = true
+    @AppStorage("gpu") private var gpu = true
+    @AppStorage("memory") private var memory = true
+    @AppStorage("strength") private var strength = Options.Strength.normal
+    @AppStorage("panel") private var panel = true
+    @AppStorage("claudeWidget") private var claudeWidget = true
+    @AppStorage("macWidget") private var macWidget = true
+    @AppStorage("antigravityWidget") private var antigravityWidget = true
+    @AppStorage("wait") private var wait = Options.Wait.none
+
+    var body: some View {
+        Form {
+            Section {
+                Toggle("Start at login", isOn: Binding(get: { login }, set: { Login.set($0); look() }))
+                if blocked {
+                    HStack {
+                        Text("macOS is waiting for your OK in Login Items.").foregroundStyle(.secondary)
+                        Spacer()
+                        Button("Open") { SMAppService.openSystemSettingsLoginItems() }
+                    }
+                }
+            }
+            Section("Colour along the menu bar") {
+                Toggle("Show the colour", isOn: $glow)
+                Group {
+                    Toggle("CPU, from the left", isOn: $cpu)
+                    Toggle("GPU, from the right", isOn: $gpu)
+                    Toggle("Memory, from the notch", isOn: $memory)
+                    Picker("Strength", selection: $strength) { ForEach(Options.Strength.allCases, id: \.self) { Text($0.rawValue) } }
+                        .pickerStyle(.segmented)
+                }.disabled(!glow)
+            }
+            Section("Usage rings") {
+                Toggle("Show the rings", isOn: $rings)
+                Group {
+                    Toggle("Claude, on the left", isOn: $claudeRing)
+                    Toggle("Antigravity, on the right", isOn: $antigravityRing)
+                }.disabled(!rings)
+            }
+            Section("Widgets when you hover") {
+                Toggle("Open the widgets", isOn: $panel)
+                Group {
+                    Toggle("Claude", isOn: $claudeWidget)
+                    Toggle("Mac", isOn: $macWidget)
+                    Toggle("Antigravity", isOn: $antigravityWidget)
+                    Picker("Open", selection: $wait) { ForEach(Options.Wait.allCases, id: \.self) { Text($0.rawValue) } }
+                }.disabled(!panel)
+            }
+        }
+        .formStyle(.grouped)
+        .toggleStyle(.switch)
+        .controlSize(.small)
+        .frame(width: 400)
+        .fixedSize()
+        // it can also be changed in System Settings
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in look() }
+    }
+    private func look() { login = Login.on; blocked = Login.blocked }
+}
+
+/// The one ordinary window of this app.
+final class SettingsWindow {
+    private lazy var window: NSWindow = {
+        let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView()))
+        window.title = "Terrarium Notch"
+        window.styleMask = [.titled, .closable]
+        window.isReleasedWhenClosed = false
+        window.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]   // where the user is now
+        window.center()
+        return window
+    }()
+    var isOpen: Bool { window.isVisible }
+
+    func show() {
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+    }
+    func close() { window.close() }
+}

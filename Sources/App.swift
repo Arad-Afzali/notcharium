@@ -1,13 +1,7 @@
 import AppKit
 
-/// What the menu bar icon switches on and off; kept between starts.
-struct Options {
-    var rings = Options.on("rings"), glow = Options.on("glow"), panel = Options.on("panel")
-    static func on(_ key: String) -> Bool { UserDefaults.standard.object(forKey: key) as? Bool ?? true }
-}
-
-final class App: NSObject, NSApplicationDelegate {
-    private let glow = Glow(), rings = Rings(), panel = Panel(), meter = Meter()
+final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
+    private let glow = Glow(), rings = Rings(), panel = Panel(), meter = Meter(), settings = SettingsWindow()
     private lazy var hover = Hover(zone: { [unowned self] in zone }, touch: { [unowned self] in panel.touch($0) },
                                    turn: { [unowned self] in turn($0) })
     private var item: NSStatusItem!, look: NSKeyValueObservation?, timer: Timer?
@@ -24,11 +18,14 @@ final class App: NSObject, NSApplicationDelegate {
         }
         let center = NotificationCenter.default
         center.addObserver(self, selector: #selector(place), name: NSApplication.didChangeScreenParametersNotification, object: nil)
+        center.addObserver(self, selector: #selector(chosen), name: UserDefaults.didChangeNotification, object: nil)
         let screens = NSWorkspace.shared.notificationCenter
         screens.addObserver(self, selector: #selector(slept), name: NSWorkspace.screensDidSleepNotification, object: nil)
         screens.addObserver(self, selector: #selector(woke), name: NSWorkspace.screensDidWakeNotification, object: nil)
 
-        menu()
+        let menu = NSMenu()
+        menu.delegate = self
+        item.menu = menu
         place()
         let timer = Timer(timeInterval: 2, target: self, selector: #selector(tick), userInfo: nil, repeats: true)
         timer.tolerance = 0.3
@@ -51,13 +48,13 @@ final class App: NSObject, NSApplicationDelegate {
             }
         }
         usage = Terrarium.read()
-        rings.show(usage, light: light && !panel.isOpen)
-        if panel.isOpen { panel.update(Terrarium.readPanel(measured ? load : nil)) }
+        rings.show(usage, light: light)
+        if panel.isOpen { panel.update(widgets) }
     }
 
     @objc private func place() {
         top = Top.find()
-        if let top { glow.place(top); rings.place(top); panel.place(top) }
+        if let top { glow.place(top); rings.place(top); panel.place(top, widgets: options.widgets.count) }
         show()
     }
 
@@ -65,9 +62,12 @@ final class App: NSObject, NSApplicationDelegate {
         glow.window.show(top != nil && options.glow)
         rings.window.show(top != nil && options.rings)
         glow.light = light
+        glow.options = options
         glow.draw()
-        rings.show(usage, light: light && !panel.isOpen)
-        hover.on = top != nil && options.panel
+        rings.choose(claude: options.claudeRing, antigravity: options.antigravityRing)
+        rings.show(usage, light: light)
+        hover.wait = options.wait.seconds
+        hover.on = top != nil && options.panel && !options.widgets.isEmpty
     }
 
     // ---------- the panel ----------
@@ -75,35 +75,60 @@ final class App: NSObject, NSApplicationDelegate {
     private var zone: CGRect {
         if panel.isOpen { return panel.area }
         guard let top else { return .zero }
-        let rings: CGFloat = options.rings ? 36 : 0
-        return CGRect(x: top.frame.minX + top.notch.lowerBound - rings, y: top.frame.maxY - 38,
-                      width: top.notch.upperBound - top.notch.lowerBound + 2 * rings, height: 40)   // the very top edge counts too
+        let left: CGFloat = options.rings && options.claudeRing ? 36 : 0, right: CGFloat = options.rings && options.antigravityRing ? 36 : 0
+        return CGRect(x: top.frame.minX + top.notch.lowerBound - left, y: top.frame.maxY - 38,
+                      width: top.notch.upperBound - top.notch.lowerBound + left + right, height: 40)   // the very top edge counts too
+    }
+    private var widgets: [String: Any] {
+        Terrarium.readPanel(measured ? load : nil).merging(["show": options.widgets]) { $1 }
     }
     private func turn(_ open: Bool) {
-        open ? panel.open(Terrarium.readPanel(measured ? load : nil)) : panel.close()
-        rings.show(usage, light: light && !open)
+        rings.hide(open)   // the widgets say the same, larger
+        open ? panel.open(widgets) : panel.close()
         if open { tick() }
     }
 
     // ---------- the menu bar icon ----------
-    private func menu() {
-        let menu = NSMenu()
-        for (title, key, on) in [("Rings", "rings", options.rings), ("Glow", "glow", options.glow),
-                                 ("Widgets when you hover", "panel", options.panel)] {
-            let row = menu.addItem(withTitle: title, action: #selector(flip), keyEquivalent: "")
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        menu.removeAllItems()
+        func add(_ title: String, _ action: Selector, _ on: Bool = false, key: String? = nil, shortcut: String = "") {
+            let row = menu.addItem(withTitle: title, action: action, keyEquivalent: shortcut)
             row.representedObject = key
             row.state = on ? .on : .off
             row.target = self
         }
+        add("Rings", #selector(flip), options.rings, key: "rings")
+        add("Colour", #selector(flip), options.glow, key: "glow")
+        add("Widgets when you hover", #selector(flip), options.panel, key: "panel")
         menu.addItem(.separator())
-        menu.addItem(withTitle: "Quit Terrarium Notch", action: #selector(NSApplication.terminate), keyEquivalent: "")
-        item.menu = menu
+        add("Start at login", #selector(flipLogin), Login.on)
+        add("Settings…", #selector(openSettings), shortcut: ",")
+        menu.addItem(.separator())
+        menu.addItem(withTitle: "Quit Terrarium Notch", action: #selector(NSApplication.terminate), keyEquivalent: "q")
     }
     @objc private func flip(_ row: NSMenuItem) {
         UserDefaults.standard.set(row.state == .off, forKey: row.representedObject as! String)
-        options = Options()
-        menu()
-        show()
+    }
+    @objc private func flipLogin(_ row: NSMenuItem) {
+        Login.set(row.state == .off)
+        if Login.blocked { settings.show() }   // it says what macOS is waiting for
+    }
+    @objc private func openSettings() { settings.show() }
+
+    /// Opening the app while it runs shows Settings, also when the menu bar has no room for the icon.
+    func applicationShouldHandleReopen(_ app: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        settings.show()
+        return false
+    }
+
+    /// Something was chosen in the menu or in Settings.
+    @objc private func chosen() {
+        DispatchQueue.main.async { [self] in
+            let new = Options()
+            guard new != options else { return }
+            options = new
+            place()
+        }
     }
 
     // ---------- the self-test: open the app with --test ----------
