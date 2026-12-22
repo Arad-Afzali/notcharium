@@ -27,6 +27,12 @@ final class Glow {
             look.colors = zip(colors, to.colors).map { zip($0, $1).map { $0 + ($1 - $0) * part } }
             return look
         }
+        /// How many pictures a glide to there needs to look smooth. Every one makes macOS draw the
+        /// top of the screen again, which costs more than this whole app, so a small step gets few.
+        func frames(to: Look) -> Int {
+            let moves = zip(values, to.values).map { abs($0 - $1) * (min($0, $1) < 5 ? 3 : 1) }   // near zero the strength changes too
+            return colors != to.colors ? 33 : min(33, max(10, Int(moves.max()! * 2.5)))
+        }
     }
 
     init() {
@@ -67,10 +73,10 @@ final class Glow {
         began = CACurrentMediaTime()
         timer?.invalidate()
         guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { shown = goal; return draw() }
-        let timer = Timer(timeInterval: 1 / 60, repeats: true) { [weak self] timer in
+        let timer = Timer(timeInterval: 0.55 / Double(from.frames(to: goal)), repeats: true) { [weak self] timer in
             guard let self else { return timer.invalidate() }
             let part = min(1, (CACurrentMediaTime() - self.began) / 0.55)
-            self.shown = self.from.toward(self.goal, 1 - pow(1 - part, 3))
+            self.shown = self.from.toward(self.goal, part * part * (3 - 2 * part))   // starts and stops gently
             self.draw()
             if part == 1 { timer.invalidate() }
         }

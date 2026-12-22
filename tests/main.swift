@@ -42,6 +42,11 @@ let down = (0...100).map { Glow.fade(at: Double($0) / 100) }, steps = zip(down, 
 check("the fade starts full and arrives at nothing", down[0] == 1 && down[100] == 0)
 check("it only gets softer, and slows down evenly, without a kink", steps.allSatisfy { $0 >= 0 } && zip(steps, steps.dropFirst()).allSatisfy { $0 >= $1 && $0 - $1 < 0.001 })
 
+// a glide costs as many pictures as it needs
+func look(_ cpu: Double) -> Glow.Look { Glow.Look(Load(cpu: cpu, gpu: 10, memory: 50)) }
+check("a small change takes few pictures, a big one or a new colour all", look(20).frames(to: look(22)) == 10 && look(20).frames(to: look(60)) == 33
+    && look(69).frames(to: look(71)) == 33 && look(20).frames(to: look(30)) == 25)
+
 // what is chosen in Settings
 let name = "terrarium-notch-tests", store = UserDefaults(suiteName: name)!
 store.removePersistentDomain(forName: name)

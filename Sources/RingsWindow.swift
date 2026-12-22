@@ -47,6 +47,7 @@ final class Ring: CALayer {
 final class Rings {
     let window = ClearWindow(level: 28)
     private let claude = Ring(), antigravity = Ring()
+    private var drawn: [AnyHashable] = []
 
     init() {
         let view = NSView()
@@ -87,6 +88,15 @@ final class Rings {
     }
 
     func show(_ t: Terrarium, light: Bool) {
+        // drawing the same again would still make macOS redraw this part of the screen
+        let now = Date().timeIntervalSince1970
+        var new: [AnyHashable] = [t.fresh, light, window.backingScaleFactor]
+        for usage in [t.claude, t.antigravity] {
+            let week: Double = usage?.week?.percent ?? -1, session: Double = usage?.session?.percent ?? -1
+            new += [week, session, usage?.mood(now: now) ?? Mood.green] as [AnyHashable]
+        }
+        guard new != drawn else { return }
+        drawn = new
         claude.show(t.claude, fresh: t.fresh, light: light, scale: window.backingScaleFactor)
         antigravity.show(t.antigravity, fresh: t.fresh, light: light, scale: window.backingScaleFactor)
     }

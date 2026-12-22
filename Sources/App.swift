@@ -10,7 +10,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func applicationDidFinishLaunching(_ note: Notification) {
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        item.button?.image = NSImage(systemSymbolName: "leaf.fill", accessibilityDescription: "Terrarium Notch")
+        item.button?.image = Icon.menuBar
         // the menu bar follows the wallpaper, not the Mac's light or dark mode; its icons know which
         look = item.button?.observe(\.effectiveAppearance, options: [.initial]) { [weak self] button, _ in
             let name = button.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua, .vibrantLight, .vibrantDark])

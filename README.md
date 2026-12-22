@@ -19,8 +19,8 @@ keyboard, and takes clicks only on the open panel.
 
 ## Settings
 
-The leaf in the menu bar has the main switches and *Settings*. Opening the app again while
-it runs shows Settings too, for when the menu bar has no room for the leaf.
+The icon in the menu bar has the main switches and *Settings*. Opening the app again while
+it runs shows Settings too, for when the menu bar has no room for the icon.
 
 - Start at login. macOS starts the app from where it is now, so switch this on again after
   moving it.
@@ -65,6 +65,8 @@ Tests: `tests/run.sh`. To check the app on the real screen, from a normal deskto
 | `Sources/GlowWindow.swift` | draws the colour, as light, so white menu words stay white |
 | `Sources/RingsWindow.swift` | draws the rings |
 | `Sources/PanelWindow.swift` | the panel that grows out of the notch, and the hovering |
+| `Sources/Icon.swift` | draws the menu bar icon |
+| `icon/build.sh` | draws the app's icon, `Resources/AppIcon.icns` |
 | `panel/build.py` | builds `Resources/panel.html` from Agent Terrarium's widgets |
 
 When a widget changes in Agent Terrarium, run `/usr/bin/python3 panel/build.py` and build
