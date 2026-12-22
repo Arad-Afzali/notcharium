@@ -45,7 +45,7 @@ final class Ring: CALayer {
 
 /// Claude's ring on the notch's left and Antigravity's on its right, above the menu bar.
 final class Rings {
-    let window = ClearWindow(level: 27)
+    let window = ClearWindow(level: 28)   // the panel is 27: the rings stay on its black
     private let claude = Ring(), antigravity = Ring()
 
     init() {

@@ -1,0 +1,866 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-Fp9qwioE937WayBSkra3q/GSpNn1yiiLIUp4IxpFuxQ='">
+<title>Terrarium Notch panel</title>
+<style>
+  /* ---------- the Mac gauges ---------- */
+  /* round gauges for CPU, GPU, memory and heat; no panel draws them until the Mac widget */
+  .dial { flex: 1 1 0; min-width: 0; max-width: 104px; text-align: center; font-size: min(2.2vw, 3vh, 17px); color: var(--dim); }
+  .dial svg { display: block; width: 100%; height: auto; margin: 0 auto .4vh; }
+  .dial .back { fill: none; stroke: var(--track); stroke-width: 9; stroke-linecap: round; }
+  .dial .bar { fill: none; stroke-width: 9; stroke-linecap: round; transition: stroke-dasharray 1s ease, stroke .6s; }
+  .dial .num { font-size: 26px; font-weight: 700; fill: var(--text); font-variant-numeric: tabular-nums; }
+  .dial .unit { font-size: 13px; fill: var(--dim); }
+  .dial .seg { fill: none; stroke: var(--track); stroke-width: 9; transition: stroke .6s; }
+  .dial .word { font-size: 17px; font-weight: 700; transition: fill .6s; }
+  .dial.hot .on { animation: pulse 1.6s ease-in-out infinite; }
+  /* ---------- widget: Usage ---------- */
+  .tile.w-usage, .tile[data-id="usage"], .tile[data-id="antigravity"] { gap: 10px; }
+  .u-body { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
+  .u-dial { flex: 1 1 0; min-height: 0; position: relative; container-type: size; display: flex; justify-content: center; }
+  .u-dial svg { height: 100%; width: auto; aspect-ratio: 1; max-width: 100%; display: block; }
+  .u-back { opacity: .16; }
+  .u-bar { transition: stroke-dasharray 1s ease, stroke .6s; }
+  .u-tick { stroke: var(--w-text); }
+  .u-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  .u-big { font-size: min(19cqh, 19cqw); font-weight: 800; letter-spacing: -.03em; line-height: 1; font-variant-numeric: tabular-nums; }
+  .u-word { font-size: min(6.8cqh, 6.8cqw); color: var(--w-muted); margin-top: 4px; }
+  /* the forecast sits on two lines inside the ring: "runs out" and the time */
+  .u-word.u-warn { color: var(--w-amber); font-weight: 600; white-space: pre-line; text-align: center; line-height: 1.2; }
+  .u-side { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+  .u-legend { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .u-head { display: flex; align-items: center; gap: 7px; font-size: 14px; font-weight: 600; white-space: nowrap; }
+  .u-dot { width: 9px; height: 9px; border-radius: 5px; flex: none; }
+  .u-reset { font-size: 12px; color: var(--w-muted); margin-top: 3px; white-space: nowrap; }
+  /* the age note sits in the top right, beside the title, so the rings never shrink for it */
+  .u-note {
+    position: absolute; top: 14px; right: 18px; max-width: 62%; text-align: right;
+    font-size: 11px; line-height: 15px; color: var(--w-grey); opacity: .85;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  #widgets.narrow .tile .u-note { top: 14px; right: 14px; font-size: 10px; }
+  .tile.u-old .u-dial, .tile.u-old .u-legend { opacity: .45; }
+  /* medium: the arc on the left, legend (one column) on the right */
+  .tile.m.w-usage .u-body, .tile.m[data-id="usage"] .u-body, .tile.m[data-id="antigravity"] .u-body { flex-direction: row; align-items: center; gap: 16px; }
+  .tile.m.w-usage .u-dial, .tile.m[data-id="usage"] .u-dial, .tile.m[data-id="antigravity"] .u-dial { flex: 0 0 auto; height: 100%; aspect-ratio: 1; }
+  .tile.m.w-usage .u-side, .tile.m[data-id="usage"] .u-side, .tile.m[data-id="antigravity"] .u-side { flex: 1 1 0; justify-content: center; }
+  .tile.m.w-usage .u-legend, .tile.m[data-id="usage"] .u-legend, .tile.m[data-id="antigravity"] .u-legend { grid-template-columns: 1fr; gap: 8px; }
+  /* ---------- the Mac tile: four open-arc gauges (s/m) and concentric A1 dial (l) ---------- */
+  .w-mac .mc-head { display: flex; justify-content: space-between; align-items: baseline; }
+  .w-mac .mc-note { font-size: 12px; color: var(--w-muted); }
+  .w-mac .mc-note.swapping { color: var(--w-amber); }
+  .w-mac .mc-note.old { color: var(--w-amber); }
+  .w-mac .mc-row { flex: 1; min-height: 0; display: flex; justify-content: space-between; align-items: center; gap: 6px; padding: 0 4px; }
+  .w-mac .dial { flex: 0 1 68px; max-width: 68px; font-size: 13px; color: var(--w-muted); }
+  .w-mac .dial[hidden] { display: none; }
+  .w-mac .dial svg { margin-bottom: 2px; }
+  .w-mac .dial .back, .w-mac .dial .seg { stroke: #24262b; stroke-width: 9; }
+  .w-mac .dial .num { fill: var(--w-text); font-size: 30px; }
+  .w-mac .dial .unit { fill: var(--w-muted); font-size: 12px; }
+  .w-mac .dial .word { font-size: 16px; }
+  .w-mac[data-state="old"] .mc-row, .w-mac[data-state="missing"] .mc-row,
+  .w-mac[data-state="old"] .mc-large, .w-mac[data-state="missing"] .mc-large { opacity: .4; }
+  .w-mac[data-size="s"] .mc-row { justify-content: space-around; }
+  .w-mac[data-size="s"] .dial { flex-basis: 40%; max-width: 44%; font-size: 11px; }
+  .w-mac .dial { text-transform: capitalize; }
+  .w-mac .dial .word { text-transform: lowercase; }
+
+  /* large (Design A1): CPU left arc, GPU right arc, Memory inner ring, 4-pill Heat bottom */
+  .w-mac .mc-large { display: none; flex: 1 1 0; min-height: 0; flex-direction: column; }
+  .w-mac[data-size="l"] { gap: 2px; }
+  .w-mac[data-size="l"] .mc-row { display: none; }
+  .w-mac[data-size="l"] .mc-large { display: flex; }
+  .mc-shoulders { display: flex; justify-content: space-between; align-items: center; margin: 4px 0 -16px; z-index: 2; }
+  .mc-sh { display: flex; align-items: baseline; gap: 5px; font-variant-numeric: tabular-nums; }
+  .mc-sh-lab { font-size: 12px; color: var(--w-muted); font-weight: 600; }
+  .mc-sh-num { font-size: 15px; font-weight: 800; color: var(--w-text); transition: color .6s; }
+  .mc-dial { flex: 1 1 0; min-height: 0; position: relative; container-type: size; display: flex; align-items: center; justify-content: center; }
+  .mc-dial svg { height: 100%; width: auto; aspect-ratio: 222 / 214; max-width: 100%; display: block; }
+  .mc-back { opacity: .16; transition: stroke .6s; }
+  .mc-bar { transition: stroke-dasharray 1s ease, stroke .6s; }
+  .mc-hseg { transition: stroke .6s; }
+  .mc-hword { font-size: 13px; font-weight: 700; transition: fill .6s; }
+  .mc-pulse { animation: mc-pulse 1.6s ease-in-out infinite; }
+  @keyframes mc-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .48; } }
+  .mc-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; pointer-events: none; padding-bottom: 4%; }
+  .mc-big { font-size: min(17.5cqh, 17.5cqw); font-weight: 800; letter-spacing: -.03em; line-height: 1; font-variant-numeric: tabular-nums; transition: color .6s; }
+  .mc-sub { font-size: min(6.4cqh, 6.4cqw); color: var(--w-muted); margin-top: 4px; transition: color .6s; }
+  #widgets.narrow .mc-shoulders { margin: 2px 0 -12px; }
+  #widgets.narrow .mc-sh-lab { font-size: 11px; }
+  #widgets.narrow .mc-sh-num { font-size: 13px; }
+
+  /* the fans, one in each bottom corner: a ring filled to the share of the top speed, the blades inside */
+  .mc-fan { position: absolute; bottom: 12px; z-index: 3; display: flex; flex-direction: column; align-items: center; gap: 2px; pointer-events: none; }
+  .mc-fan[hidden] { display: none; }
+  .mc-fan.L { left: 16px; }
+  .mc-fan.R { right: 16px; }
+  .mc-fan-pic { position: relative; display: block; width: 34px; height: 34px; }
+  .mc-fan-pic svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .mc-fan-pic .blades { inset: 17%; width: 66%; height: 66%; fill: var(--fc); transition: fill .6s; will-change: transform; }
+  .mc-fan .rim { fill: none; stroke: var(--fc); stroke-width: 3.4; stroke-linecap: round; transition: stroke .6s, stroke-dasharray 1s ease; }
+  .mc-fan .rim.back { opacity: .18; }
+  .mc-fan b { font-size: 13px; line-height: 1.15; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--w-text); transition: color .6s; }
+  .mc-fan b.loud { color: var(--fc); }
+  .mc-fan i { font-style: normal; font-size: 11px; line-height: 1.1; color: var(--w-muted); }
+  .w-mac[data-state="old"] .mc-fan { opacity: .4; }
+  /* large: the number on top, the fan down in the corner, rpm in its ring's gap */
+  .w-mac[data-size="l"] .mc-fan { bottom: 15px; gap: 3px; }
+  .w-mac[data-size="l"] .mc-fan b { order: -1; }
+  .w-mac[data-size="l"] .mc-fan-pic { width: 40px; height: 40px; }
+  .w-mac[data-size="l"] .mc-fan i { position: absolute; bottom: -5px; left: 0; right: 0; text-align: center; font-size: 10px; }
+  .w-mac[data-size="m"] .mc-fan, .w-mac[data-size="s"] .mc-fan { flex-direction: row; gap: 5px; bottom: 9px; }
+  .w-mac[data-size="m"] .mc-fan.R .mc-fan-pic, .w-mac[data-size="s"] .mc-fan.R .mc-fan-pic { order: 3; }
+  .w-mac[data-size="m"] .mc-fan-pic { width: 22px; height: 22px; }
+  .w-mac[data-size="s"] .mc-fan { bottom: 10px; gap: 4px; }
+  .w-mac[data-size="s"] .mc-fan.L { left: 12px; }
+  .w-mac[data-size="s"] .mc-fan.R { right: 12px; }
+  .w-mac[data-size="s"] .mc-fan-pic { width: 18px; height: 18px; }
+  .w-mac[data-size="s"] .mc-fan b { font-size: 12px; }
+  .w-mac[data-size="s"] .mc-fan i { display: none; }
+  /* room for them under the gauges */
+  .w-mac.has-fans .mc-row { margin-bottom: 17px; }
+  .w-mac.has-fans[data-size="m"] .dial { flex-basis: 62px; max-width: 62px; }
+  .w-mac.has-fans[data-size="s"] .dial { max-width: 40%; }
+  .tile {
+    position: relative; overflow: hidden; min-width: 0; min-height: 0;
+    padding: var(--pad); border-radius: var(--round);
+    background: var(--w-tile); border: 1px solid var(--w-edge);
+    display: flex; flex-direction: column;
+  }
+  .tile .lab { font-size: 12px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--w-muted); }
+  @keyframes pulse      { 0%,100% { opacity: 1; } 50% { opacity: .45; } }
+
+</style>
+<style>
+  :root { --w-text: #f1ece3; --w-muted: #a39d93; --w-grey: #8a857c; --w-green: #6cc070; --w-amber: #f0b44c;
+          --w-red: #e8736c; --w-blue: #6fb6e8; --w-lblue: #9fd8ff; --w-purple: #a58ae6;
+          --green: #6fbf73; --amber: #e0a43c; --red: #e0604f; --track: #1c1b19; --text: #e8e4dc; --dim: #8a857c; }
+  * { box-sizing: border-box; min-width: 0; }
+  html, body { margin: 0; background: transparent; overflow: hidden; color: var(--w-text); cursor: default;
+               font-family: -apple-system, system-ui, sans-serif; -webkit-user-select: none; user-select: none; }
+  /* three large widgets of 304 points, 14 apart */
+  #tiles { display: grid; grid-template-columns: repeat(3, 304px); gap: 14px; }
+  #tiles .tile { --round: 24px; --pad: 14px 18px; height: 304px; background: #121212; border-color: #232323; }
+  #tiles .mc-shoulders { margin-top: 2px; }
+  .closed #tiles { display: none; }   /* nothing moves while nobody looks */
+</style>
+<body class="closed">
+<div id="tiles"><section class="tile" id="claude"></section><section class="tile" id="mac"></section><section class="tile" id="antigravity"></section></div>
+<script>
+{
+let data = null, lastHeard = 0;
+const widgets = {}, Terrarium = { widget(w) { widgets[w.id] = w; } };
+const settings = { gauges: "cpu gpu mem heat swap", fans: "on" };
+  function lostMac() { return Date.now() - lastHeard > 150000; }  // the Mac sends at least once a minute
+
+  function fmtLeft(seconds) {
+    if (seconds <= 0) return "resetting";
+    const d = Math.floor(seconds / 86400);
+    const h = Math.floor((seconds % 86400) / 3600);
+    const m = Math.floor((seconds % 3600) / 60);
+    if (d > 0) return "resets in " + d + "d " + h + "h";
+    if (h > 0) return "resets in " + h + "h " + m + "m";
+    return "resets in " + m + "m";
+  }
+  function fmtMinutes(seconds) {
+    const m = Math.max(0, Math.floor(seconds / 60));
+    return m < 60 ? m + "m" : Math.floor(m / 60) + "h " + (m % 60) + "m";
+  }
+  function hhmm(t) { return new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }); }
+
+  // When the session limit will be reached at the pace of the last 90 minutes.
+  function forecast(w, hist) {
+    const history = hist !== undefined ? hist : (data && data.history);
+    if (!w || !w.resets || !history) return null;
+    const now = Date.now() / 1000;
+    const start = Math.max(now - 90 * 60, w.resets - 5 * 3600);
+    const pts = history.filter((h) => h[0] >= start && h[1] != null);
+    pts.push([now, w.pct]);
+    if (pts.length < 2 || pts[pts.length - 1][0] - pts[0][0] < 20 * 60) return null;
+    const rate = (pts[pts.length - 1][1] - pts[0][1]) / (pts[pts.length - 1][0] - pts[0][0]);
+    if (rate <= 0 || w.pct >= 100) return null;
+    const eta = now + (100 - w.pct) / rate;
+    return eta < w.resets ? eta : null;
+  }
+
+  // Share of a window gone by now, counting only the chosen days (0 is Sunday).
+  // With no days chosen every day counts, so the mark moves evenly.
+  function paceShare(start, end, now, days) {
+    const even = (now - start) / (end - start);
+    if (!days || !days.length || days.length >= 7) return even;
+    let total = 0, done = 0;
+    for (let t = start; t < end;) {
+      const d = new Date(t * 1000);
+      const next = Math.min(end, new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1) / 1000);
+      if (days.includes(d.getDay())) {
+        total += next - t;
+        done += Math.max(0, Math.min(next, now) - t);
+      }
+      t = next;
+    }
+    return total ? done / total : even;
+  }
+
+  // What a usage arc shows for a window (w is usage.five_hour or usage.seven_day;
+  // windowSeconds is 5 * 3600 or 7 * 86400; days as in paceShare):
+  // pct (0 to 100), pace (share of the window gone, as a percent, or null with no
+  // reset time), left (seconds to the reset), tone ("green" at or behind pace,
+  // "amber" ahead of it, "red" when full), and eta (when the limit is reached at
+  // the current pace, only asked for with withForecast). Null with no window.
+  function meterFacts(w, windowSeconds, withForecast, days, hist) {
+    if (!w) return null;
+    const pct = Math.max(0, Math.min(100, w.pct));
+    if (!w.resets) return { pct, pace: null, left: null, tone: pct >= 80 ? "amber" : "green", eta: null };
+    const now = Date.now() / 1000;
+    const elapsed = 100 * paceShare(w.resets - windowSeconds, w.resets, now, days);
+    return {
+      pct, left: w.resets - now, pace: Math.max(0, Math.min(100, elapsed)),
+      tone: pct >= 100 ? "red" : pct > elapsed + 5 ? "amber" : "green",
+      eta: (withForecast && forecast(w, hist)) || null,
+    };
+  }
+
+  function svgEl(tag, attrs, text) {
+    const e = document.createElementNS("http://www.w3.org/2000/svg", tag);
+    for (const k in attrs) e.setAttribute(k, attrs[k]);
+    if (text != null) e.textContent = text;
+    return e;
+  }
+  function addSvg(parent, tag, attrs) {
+    return parent.appendChild(svgEl(tag, attrs));
+  }
+  function loadColor(p) { return p >= 85 ? "var(--red)" : p >= 60 ? "var(--amber)" : "var(--green)"; }
+
+  // a three-quarter ring, open at the bottom, filled as far as the percent
+  function makeGauge(name) {
+    const box = document.createElement("div");
+    box.className = "dial";
+    const svg = addSvg(box, "svg", { viewBox: "0 0 100 100" });
+    const arc = "M21.7 78.3 A40 40 0 1 1 78.3 78.3";
+    addSvg(svg, "path", { d: arc, class: "back" });
+    box.bar = addSvg(svg, "path", { d: arc, class: "bar", pathLength: 100, "stroke-dasharray": "0 100" });
+    box.num = addSvg(svg, "text", { x: 50, y: 58, "text-anchor": "middle", class: "num" });
+    addSvg(svg, "text", { x: 50, y: 88, "text-anchor": "middle", class: "unit" }).textContent = "%";
+    box.appendChild(document.createTextNode(name));
+    // color: by percent, or a colour given (memory goes by macOS's pressure)
+    box.show = (p, color) => {
+      box.num.textContent = p;
+      box.bar.setAttribute("stroke-dasharray", Math.max(0.5, p) + " 100");
+      box.bar.style.stroke = color || loadColor(p);
+    };
+    return box;
+  }
+
+  // no degrees, only a level from macOS (0 to 3), so the same ring as CPU
+  // and GPU cut into four steps that light up one by one, the word inside
+  function makeHeat() {
+    const box = document.createElement("div");
+    box.className = "dial";
+    const svg = addSvg(box, "svg", { viewBox: "0 0 100 100" });
+    // the 270-degree ring from 135 deg (bottom left) clockwise, with small gaps
+    const segs = [];
+    for (let i = 0; i < 4; i++) {
+      const a0 = (135 + i * 67.5 + 3) * Math.PI / 180, a1 = (135 + (i + 1) * 67.5 - 3) * Math.PI / 180;
+      const pt = (a) => (50 + 40 * Math.cos(a)).toFixed(2) + " " + (50 + 40 * Math.sin(a)).toFixed(2);
+      segs.push(addSvg(svg, "path", { d: "M" + pt(a0) + " A40 40 0 0 1 " + pt(a1), class: "seg" }));
+    }
+    box.word = addSvg(svg, "text", { x: 50, y: 56, "text-anchor": "middle", class: "word" });
+    box.appendChild(document.createTextNode("heat"));
+    box.show = (level) => {
+      const lv = Math.max(0, Math.min(3, level));
+      const color = lv >= 2 ? "var(--red)" : lv === 1 ? "var(--amber)" : "var(--green)";
+      segs.forEach((g, i) => {
+        g.style.stroke = i <= lv ? color : "";
+        g.classList.toggle("on", i <= lv);
+      });
+      box.word.textContent = ["cool", "warm", "hot", "very hot"][lv];
+      box.word.style.fill = color;
+      box.word.style.fontSize = lv === 3 ? "13px" : "";
+      box.className = "dial" + (lv >= 2 ? " hot" : "");
+    };
+    return box;
+  }
+
+  function gaugeOn(g) { return settings.gauges.split(" ").includes(g); }
+
+  // ---------- widgets: Claude and Antigravity usage ----------
+  // Two open arcs (week outside, session inside) with pace marks and a legend.
+  // When the session limit would come before its reset, the centre label shows
+  // the forecast time and the dial title carries the full sentence. The pure
+  // maths sits first so Node can test it: tests/usage.test.js loads this file.
+  (function () {
+    const START = 135, SWEEP = 270;   // the arc opens at the bottom: degrees from 3 o'clock, clockwise
+    const OLD_AFTER = 5 * 60;         // seconds before "usage as of" shows
+
+    const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
+    // Dash pattern that fills `pct` percent of an open arc of radius r.
+    function arcDash(pct, r) {
+      const full = 2 * Math.PI * r;
+      return { fill: full * SWEEP / 360 * clamp(pct, 0, 100) / 100, track: full * SWEEP / 360, full };
+    }
+
+    // The pace mark: a short line across the arc at `pace` percent, centred on (cx, cy).
+    function paceMark(pace, cx, cy, r, half) {
+      const a = (START + SWEEP * clamp(pace, 0, 100) / 100) * Math.PI / 180;
+      const at = (d) => [cx + d * Math.cos(a), cy + d * Math.sin(a)];
+      const p1 = at(r - half), p2 = at(r + half);
+      return { x1: p1[0], y1: p1[1], x2: p2[0], y2: p2[1] };
+    }
+
+    // What the tile says about the age of its numbers. `usage` is the Mac's usage
+    // block, `lost` is whether the Mac is gone, `now` is in seconds.
+    // kind: "lost" (Mac gone), "none" (no usage yet), "old" (older than a few
+    // minutes), "fresh". t is when the usage was read, in seconds, or null.
+    function freshness(usage, lost, now) {
+      const t = usage && usage.t ? usage.t : null;
+      const has = !!(usage && (usage.five_hour || usage.seven_day));
+      if (lost) return { kind: "lost", t };
+      if (!has) return { kind: "none", t };
+      if (t && now - t > OLD_AFTER) return { kind: "old", t };
+      return { kind: "fresh", t };
+    }
+
+    // The forecast sentence, or null unless the limit comes before the reset.
+    // eta and resets are in seconds; fmt turns milliseconds into a clock time.
+    function forecastLine(eta, resets, fmt) {
+      if (!eta || !resets || eta >= resets) return null;
+      const early = Math.max(1, Math.round((resets - eta) / 60));
+      const gap = early < 60 ? early + " min" : Math.floor(early / 60) + "h " + (early % 60) + "m";
+      return "At this pace the session runs out around " + fmt(eta * 1000) + ", " + gap + " before it resets.";
+    }
+
+    const api = { arcDash, paceMark, freshness, forecastLine, OLD_AFTER };
+    if (typeof module !== "undefined") module.exports = api;
+    if (typeof Terrarium === "undefined") return;
+
+    const NS = "http://www.w3.org/2000/svg";
+    function svg(tag, attrs, parent) {
+      const e = document.createElementNS(NS, tag);
+      for (const k in attrs) e.setAttribute(k, attrs[k]);
+      if (parent) parent.appendChild(e);
+      return e;
+    }
+    function div(cls, parent, tag) {
+      const e = document.createElement(tag || "div");
+      if (cls) e.className = cls;
+      if (parent) parent.appendChild(e);
+      return e;
+    }
+
+    const RINGS = {   // radius per ring in the 210 box
+      week: { r: 92, color: "var(--w-blue)" },
+      session: { r: 68, color: "var(--w-green)" },
+    };
+    const TONE = { green: "var(--w-green)", amber: "var(--w-amber)", red: "var(--w-red)" };
+
+    function build(el, title) {
+      el.classList.add("w-usage");
+      const ui = {};
+      ui.lab = div("lab", el); ui.lab.textContent = title;
+      ui.body = div("u-body", el);
+      ui.dial = div("u-dial", ui.body);
+      const s = svg("svg", { viewBox: "0 0 210 210", role: "img" }, ui.dial);
+      ui.svg = s;
+      ui.ring = {};
+      ["week", "session"].forEach((k) => {
+        const r = RINGS[k].r, d = arcDash(100, r);
+        const base = { cx: 105, cy: 105, r, fill: "none", "stroke-width": 18, "stroke-linecap": "round",
+                       transform: "rotate(" + START + " 105 105)" };
+        const back = svg("circle", Object.assign({ class: "u-back " + k, "stroke-dasharray": d.track + " " + d.full }, base), s);
+        const bar = svg("circle", Object.assign({ class: "u-bar " + k, "stroke-dasharray": "0 " + d.full }, base), s);
+        const tick = svg("line", { class: "u-tick", "stroke-width": 3, "stroke-linecap": "round" }, s);
+        ui.ring[k] = { back, bar, tick, r };
+      });
+      ui.center = div("u-center", ui.dial);
+      ui.big = div("u-big", ui.center);
+      ui.word = div("u-word", ui.center); ui.word.textContent = "session";
+      ui.side = div("u-side", ui.body);
+      ui.legend = div("u-legend", ui.side);
+      ["session", "week"].forEach((k) => {
+        const item = div("u-item", ui.legend);
+        const head = div("u-head", item);
+        ui[k + "Dot"] = div("u-dot", head, "i");
+        ui[k + "Head"] = div("", head, "span");
+        ui[k + "Reset"] = div("u-reset", item);
+      });
+      ui.note = div("u-note", el);
+      return ui;
+    }
+
+    function drawRing(ui, k, facts, color) {
+      const ring = ui.ring[k];
+      if (!ring) return;
+      const d = arcDash(facts ? facts.pct : 0, ring.r);
+      ring.bar.setAttribute("stroke-dasharray", (facts ? Math.max(0.5, d.fill) : 0) + " " + d.full);
+      ring.bar.style.stroke = color;
+      ring.back.style.stroke = color;
+      if (facts && facts.pace != null) {
+        const m = paceMark(facts.pace, 105, 105, ring.r, 9);
+        for (const a in m) ring.tick.setAttribute(a, m[a].toFixed(1));
+        ring.tick.style.display = "";
+      } else ring.tick.style.display = "none";
+    }
+
+    function registerUsage(opts) {
+      Terrarium.widget({
+        id: opts.id,
+        name: opts.name,
+        sizes: ["l", "m"],
+        needs: opts.needs || null,
+        render(el, raw, size) {
+          if (!el._u || el._u.lab.parentNode !== el) el._u = build(el, opts.name);
+          el.classList.add("w-usage");
+          const ui = el._u;
+          const unpacked = opts.unpack(raw);
+          const usage = unpacked.usage || {};
+          const lost = lostMac();
+          const nowS = Date.now() / 1000;
+          const fresh = freshness(usage, lost, nowS);
+          const five = meterFacts(usage.five_hour, 5 * 3600, true, null, unpacked.history);
+          const week = meterFacts(usage.seven_day, 7 * 86400, false, unpacked.workdays);
+          const big = size === "l";
+
+          el.classList.toggle("u-old", fresh.kind === "lost" || fresh.kind === "none");
+          ui.side.classList.toggle("u-medium", !big);
+          ui.ring.week.back.style.display = ui.ring.week.bar.style.display = big ? "" : "none";
+          if (!big) ui.ring.week.tick.style.display = "none";
+          ui.svg.setAttribute("aria-label", five ? opts.name + " session " + Math.round(five.pct) + " percent" : "No usage");
+
+          const sColor = five ? TONE[five.tone] : "var(--w-green)";
+          const wColor = week && week.tone === "red" ? "var(--w-red)" : "var(--w-blue)";
+          drawRing(ui, "session", five, sColor);
+          if (big) drawRing(ui, "week", week, wColor);
+
+          ui.big.textContent = five ? Math.round(five.pct) + "%" : "--";
+          ui.sessionDot.style.background = sColor;
+          ui.weekDot.style.background = wColor;
+          ui.sessionHead.textContent = "Session " + (five ? Math.round(five.pct) + "%" : "--");
+          ui.weekHead.textContent = "Week " + (week ? Math.round(week.pct) + "%" : "--");
+          ui.sessionReset.textContent = five && five.left != null ? fmtLeft(five.left) : " ";
+          ui.weekReset.textContent = week && week.left != null ? fmtLeft(week.left) : " ";
+
+          const line = fresh.kind === "lost" || !five ? null : forecastLine(five.eta, usage.five_hour.resets, hhmm);
+          ui.word.textContent = line ? "runs out\n" + hhmm(five.eta * 1000) : "session";
+          ui.word.classList.toggle("u-warn", !!line);
+          if (line) ui.dial.setAttribute("title", line);
+          else ui.dial.removeAttribute("title");
+
+          let note = "";
+          if (fresh.kind === "lost") {
+            note = (lastHeard ? "the Mac is asleep or offline" : "waiting for the Mac") +
+                   (fresh.t ? " · usage as of " + hhmm(fresh.t * 1000) : "");
+          } else if (fresh.kind === "none") note = opts.emptyNote;
+          else if (fresh.kind === "old") note = "usage as of " + hhmm(fresh.t * 1000);
+          ui.note.textContent = note;
+          ui.note.style.display = note ? "" : "none";
+        },
+      });
+    }
+
+    registerUsage({
+      id: "usage",
+      name: "Claude",
+      emptyNote: "no usage yet · send Claude a message",
+      unpack(state) {
+        return {
+          usage: state && state.usage,
+          history: (state && state.history) || [],
+          workdays: state && state.workdays,
+        };
+      },
+    });
+
+    registerUsage({
+      id: "antigravity",
+      name: "Antigravity",
+      needs: "antigravity",
+      emptyNote: "no usage yet",
+      unpack(ag) {
+        return {
+          usage: ag,
+          history: (ag && ag.history) || [],
+          workdays: (typeof data !== "undefined" && data && data.workdays) || null,
+        };
+      },
+    });
+  })();
+  // ---------- the Mac widget: CPU, GPU, memory, heat, fans and the swap note ----------
+  // The pure part (the swap note, the old-data test, large Option A colours and
+  // geometry) touches no page, so Node can test it: tests/mac.test.js loads this
+  // file. Small and medium use v1's gauges (makeGauge, makeHeat in 02-render.js);
+  // large uses Design A1 (CPU left arc, GPU right arc, Memory inner ring, 4-pill
+  // Heat arc along the bottom gap). Every size has the fans in the bottom corners.
+  const MacMath = (function () {
+    const OLD_AFTER = 150000;   // as lostMac(): the Mac sends at least once a minute
+    const HEAT_WORDS = ["cool", "warm", "hot", "very hot"];
+    const HEAT_COLORS = ["var(--w-green)", "var(--w-amber)", "#eb8a4d", "var(--w-red)"];
+    const SQUEEZE_WORDS = ["calm", "tight", "squeezed"];
+
+    // { text, swapping }: v1's wording, "no swap" when none, "" when unknown
+    function swapNote(mac) {
+      if (!mac || mac.swap == null) return { text: "", swapping: false };
+      if (!(mac.swap > 0)) return { text: "no swap", swapping: false };
+      return { text: "swap " + mac.swap + " GB", swapping: !!mac.swapping };
+    }
+    // "ok", "old" (the Mac's reading is stale, or the Mac is not heard) or
+    // "missing" (no reading at all). t is in seconds, now in ms.
+    function freshness(mac, now, lost) {
+      if (!mac) return "missing";
+      if (lost || !mac.t || now - mac.t * 1000 > OLD_AFTER) return "old";
+      return "ok";
+    }
+    function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+    function polar(cx, cy, r, deg) {
+      const a = deg * Math.PI / 180;
+      return [cx + r * Math.cos(a), cy + r * Math.sin(a)];
+    }
+    function arcPath(cx, cy, r, d0, d1) {
+      const p0 = polar(cx, cy, r, d0), p1 = polar(cx, cy, r, d1);
+      const large = Math.abs(d1 - d0) > 180 ? 1 : 0;
+      const sweep = d1 >= d0 ? 1 : 0;
+      return "M" + p0[0].toFixed(2) + " " + p0[1].toFixed(2) +
+        " A" + r + " " + r + " 0 " + large + " " + sweep + " " +
+        p1[0].toFixed(2) + " " + p1[1].toFixed(2);
+    }
+    // Option A colours and labels for the large tile (M2 Pro thresholds:
+    // CPU 70/85%, GPU 75/90%, neutral white idle numbers below 35%,
+    // macOS memory pressure for Memory, progressive 4-step Heat ramp).
+    function largeStyle(mac) {
+      const cpu = mac && mac.cpu != null ? clamp(Math.round(mac.cpu), 0, 100) : null;
+      const gpu = mac && mac.gpu != null ? clamp(Math.round(mac.gpu), 0, 100) : null;
+      const mem = mac && mac.mem != null ? clamp(Math.round(mac.mem), 0, 100) : null;
+      const squeeze = mac && mac.squeeze != null ? clamp(Math.round(mac.squeeze), 0, 2) : 0;
+      const heat = mac && mac.heat != null ? clamp(Math.round(mac.heat), 0, 3) : null;
+
+      const cpuArc = cpu != null && cpu >= 85 ? "var(--w-red)" : cpu != null && cpu >= 70 ? "var(--w-amber)" : "var(--w-green)";
+      const cpuNum = cpu == null ? "var(--w-text)" : cpu >= 85 ? "var(--w-red)" : cpu >= 70 ? "var(--w-amber)" : cpu >= 35 ? "var(--w-green)" : "var(--w-text)";
+      const gpuArc = gpu != null && gpu >= 90 ? "var(--w-red)" : gpu != null && gpu >= 75 ? "var(--w-amber)" : "var(--w-purple)";
+      const gpuNum = gpu == null ? "var(--w-text)" : gpu >= 90 ? "var(--w-red)" : gpu >= 75 ? "var(--w-amber)" : gpu >= 35 ? "var(--w-purple)" : "var(--w-text)";
+      const memArc = squeeze >= 2 ? "var(--w-red)" : squeeze === 1 ? "var(--w-amber)" : "var(--w-blue)";
+      const memNum = squeeze >= 2 ? "var(--w-red)" : squeeze === 1 ? "var(--w-amber)" : "var(--w-text)";
+
+      return {
+        cpu, gpu, mem, squeeze, heat,
+        cpuArc, cpuNum, gpuArc, gpuNum, memArc, memNum,
+        memSub: squeeze ? SQUEEZE_WORDS[squeeze] + " mem" : "memory",
+        memSubColor: squeeze ? memArc : "var(--w-muted)",
+        memSubBold: squeeze > 0,
+        heatWord: heat == null ? "-" : HEAT_WORDS[heat],
+        heatWordColor: heat == null ? "var(--w-muted)" : HEAT_COLORS[heat],
+        heatPulse: heat != null && heat >= 2,
+        heatSteps: HEAT_COLORS,
+      };
+    }
+
+    // One fan's look from its [speed now, top speed]: the number, how far its
+    // ring is filled, its colour (amber from about two thirds of the top speed,
+    // red near it) and how fast it turns on screen. That is far slower than the
+    // real one, so it stays calm: a turn in 4 seconds when slow, 2 a second at most.
+    function fanStyle(fan) {
+      const rpm = Math.max(0, fan[0]), share = clamp(rpm / fan[1], 0, 1);
+      return {
+        text: rpm ? rpm.toLocaleString("en-US") : "off",
+        fill: 100 * share,
+        color: share >= .88 ? "var(--w-red)" : share >= .66 ? "var(--w-amber)" : "var(--w-lblue)",
+        loud: share >= .66,
+        turns: rpm ? .25 + 1.75 * Math.pow(Math.max(0, share - .34) / .66, 1.4) : 0,
+      };
+    }
+
+    const api = { swapNote, freshness, polar, arcPath, largeStyle, fanStyle };
+    if (typeof module !== "undefined") module.exports = api;
+    return api;
+  })();
+
+  if (typeof Terrarium !== "undefined") {
+    const CX = 105, CY = 105, R = 92, RI = 68, WING_SW = 16.5, MEM_SW = 15.5;
+    const CPU_START = 140, CPU_SPAN = 110, GPU_START = 40, GPU_SPAN = 110;
+    const MEM_FULL = 2 * Math.PI * RI, MEM_TRACK = MEM_FULL * 270 / 360;
+
+    function addTick(parent, r0, r1, deg, stroke, sw) {
+      const p0 = MacMath.polar(CX, CY, r0, deg), p1 = MacMath.polar(CX, CY, r1, deg);
+      return addSvg(parent, "line", {
+        x1: p0[0].toFixed(1), y1: p0[1].toFixed(1),
+        x2: p1[0].toFixed(1), y2: p1[1].toFixed(1),
+        stroke, "stroke-width": sw, "stroke-linecap": "round",
+      });
+    }
+
+    function buildLarge() {
+      const wrap = document.createElement("div");
+      wrap.className = "mc-large";
+
+      const shoulders = document.createElement("div");
+      shoulders.className = "mc-shoulders";
+      const shCpu = document.createElement("div");
+      shCpu.className = "mc-sh";
+      const shCpuLab = document.createElement("span");
+      shCpuLab.className = "mc-sh-lab"; shCpuLab.textContent = "CPU";
+      const shCpuNum = document.createElement("span");
+      shCpuNum.className = "mc-sh-num"; shCpuNum.textContent = "--";
+      shCpu.append(shCpuLab, shCpuNum);
+
+      const shGpu = document.createElement("div");
+      shGpu.className = "mc-sh";
+      const shGpuNum = document.createElement("span");
+      shGpuNum.className = "mc-sh-num"; shGpuNum.textContent = "--";
+      const shGpuLab = document.createElement("span");
+      shGpuLab.className = "mc-sh-lab"; shGpuLab.textContent = "GPU";
+      shGpu.append(shGpuNum, shGpuLab);
+      shoulders.append(shCpu, shGpu);
+
+      const dial = document.createElement("div");
+      dial.className = "mc-dial";
+      const svg = addSvg(dial, "svg", { viewBox: "-6 -2 222 214", role: "img" });
+
+      const cpuGroup = addSvg(svg, "g", { class: "mc-g-cpu" });
+      const cpuD = MacMath.arcPath(CX, CY, R, CPU_START, CPU_START + CPU_SPAN);
+      const cpuBack = addSvg(cpuGroup, "path", {
+        d: cpuD, fill: "none", "stroke-width": WING_SW, "stroke-linecap": "round", class: "mc-back",
+      });
+      const cpuBar = addSvg(cpuGroup, "path", {
+        d: cpuD, fill: "none", "stroke-width": WING_SW, "stroke-linecap": "round",
+        pathLength: 100, "stroke-dasharray": "0 100", class: "mc-bar",
+      });
+      const cpuMid = CPU_START + CPU_SPAN * 0.5;
+      addTick(cpuGroup, R - WING_SW / 2 - 0.5, R + WING_SW / 2 + 0.5, cpuMid, "rgba(0,0,0,0.68)", 2.4);
+      addTick(cpuGroup, R + 9.5, R + 12.5, CPU_START + CPU_SPAN * 0.25, "rgba(241,236,227,0.24)", 1.5);
+      addTick(cpuGroup, R + 9.5, R + 14.5, cpuMid, "rgba(241,236,227,0.50)", 1.8);
+      addTick(cpuGroup, R + 9.5, R + 12.5, CPU_START + CPU_SPAN * 0.75, "rgba(241,236,227,0.24)", 1.5);
+
+      const gpuGroup = addSvg(svg, "g", { class: "mc-g-gpu" });
+      const gpuD = MacMath.arcPath(CX, CY, R, GPU_START, GPU_START - GPU_SPAN);
+      const gpuBack = addSvg(gpuGroup, "path", {
+        d: gpuD, fill: "none", "stroke-width": WING_SW, "stroke-linecap": "round", class: "mc-back",
+      });
+      const gpuBar = addSvg(gpuGroup, "path", {
+        d: gpuD, fill: "none", "stroke-width": WING_SW, "stroke-linecap": "round",
+        pathLength: 100, "stroke-dasharray": "0 100", class: "mc-bar",
+      });
+      const gpuMid = GPU_START - GPU_SPAN * 0.5;
+      addTick(gpuGroup, R - WING_SW / 2 - 0.5, R + WING_SW / 2 + 0.5, gpuMid, "rgba(0,0,0,0.68)", 2.4);
+      addTick(gpuGroup, R + 9.5, R + 12.5, GPU_START - GPU_SPAN * 0.25, "rgba(241,236,227,0.24)", 1.5);
+      addTick(gpuGroup, R + 9.5, R + 14.5, gpuMid, "rgba(241,236,227,0.50)", 1.8);
+      addTick(gpuGroup, R + 9.5, R + 12.5, GPU_START - GPU_SPAN * 0.75, "rgba(241,236,227,0.24)", 1.5);
+
+      const memGroup = addSvg(svg, "g", { class: "mc-g-mem" });
+      const memBase = {
+        cx: CX, cy: CY, r: RI, fill: "none", "stroke-width": MEM_SW,
+        "stroke-linecap": "round", transform: "rotate(135 " + CX + " " + CY + ")",
+      };
+      const memBack = addSvg(memGroup, "circle", Object.assign({
+        class: "mc-back", "stroke-dasharray": MEM_TRACK.toFixed(2) + " " + MEM_FULL.toFixed(2),
+      }, memBase));
+      const memBar = addSvg(memGroup, "circle", Object.assign({
+        class: "mc-bar", "stroke-dasharray": "0 " + MEM_FULL.toFixed(2),
+      }, memBase));
+      addTick(memGroup, RI - MEM_SW / 2 - 0.5, RI + MEM_SW / 2 + 0.5, 270, "rgba(0,0,0,0.68)", 2.2);
+
+      const heatGroup = addSvg(svg, "g", { class: "mc-g-heat" });
+      const degLeft = 121, degRight = 59, gapDeg = 10.5;
+      const segSpan = ((degLeft - degRight) - gapDeg * 3) / 4;
+      const heatSegs = [0, 1, 2, 3].map((i) => {
+        const a0 = degLeft - i * (segSpan + gapDeg), a1 = a0 - segSpan;
+        return addSvg(heatGroup, "path", {
+          d: MacMath.arcPath(CX, CY, R, a1, a0),
+          fill: "none", stroke: "#26282e", "stroke-width": 9, "stroke-linecap": "round", class: "mc-hseg",
+        });
+      });
+      const heatWord = addSvg(heatGroup, "text", {
+        x: CX, y: 174, "text-anchor": "middle", class: "mc-hword",
+      });
+      heatWord.textContent = "-";
+
+      const center = document.createElement("div");
+      center.className = "mc-center";
+      const big = document.createElement("div");
+      big.className = "mc-big"; big.textContent = "--";
+      const sub = document.createElement("div");
+      sub.className = "mc-sub"; sub.textContent = "memory";
+      center.append(big, sub);
+
+      dial.append(center);
+      wrap.append(shoulders, dial);
+      return {
+        wrap, svg,
+        shCpu, shCpuNum, shGpu, shGpuNum,
+        cpuGroup, cpuBack, cpuBar,
+        gpuGroup, gpuBack, gpuBar,
+        memGroup, memBack, memBar, center, big, sub,
+        heatGroup, heatSegs, heatWord,
+      };
+    }
+
+    const BLADE = "M20 18.2C15.5 15.5 14.2 8.6 17.8 5.4C21.6 2.2 28 5.2 27 10.4C26.3 14 22.6 15.4 21.6 18.8Z";
+    function makeFan(side) {
+      const el = document.createElement("div");
+      el.className = "mc-fan " + side;
+      el.setAttribute("role", "img");
+      const pic = document.createElement("span");
+      pic.className = "mc-fan-pic";
+      const arc = "M7.3 32.7A18 18 0 1 1 32.7 32.7";
+      const ring = addSvg(pic, "svg", { viewBox: "0 0 40 40" });
+      addSvg(ring, "path", { d: arc, class: "rim back" });
+      const bar = addSvg(ring, "path", { d: arc, class: "rim", pathLength: 100, "stroke-dasharray": "0 100" });
+      // the blades are a picture of their own: turning a whole element is
+      // cheap for an old phone, turning a part of a drawing is not
+      const blades = addSvg(pic, "svg", { viewBox: "0 0 40 40", class: "blades" });
+      for (const a of [0, 120, 240]) addSvg(blades, "path", { d: BLADE, transform: "rotate(" + a + " 20 20)" });
+      addSvg(blades, "circle", { cx: 20, cy: 20, r: 3.4 });
+      const num = document.createElement("b"), unit = document.createElement("i");
+      unit.textContent = "rpm";
+      el.append(pic, num, unit);
+      let spin = null, turns = 0;
+      el.show = (fan, still) => {
+        const s = MacMath.fanStyle(fan);
+        num.textContent = s.text;
+        num.classList.toggle("loud", s.loud);
+        unit.hidden = !s.turns;   // "off" leaves no gap
+        el.style.setProperty("--fc", s.turns ? s.color : "var(--w-grey)");
+        bar.style.display = s.turns ? "" : "none";
+        bar.setAttribute("stroke-dasharray", s.fill.toFixed(1) + " 100");
+        el.setAttribute("aria-label", "Fan " + s.text + (s.turns ? " rpm" : ""));
+        if (still || !s.turns || reducedMotion()) { if (spin) spin.pause(); return; }
+        if (!spin) {
+          spin = blades.animate([{ transform: "rotate(0deg)" }, { transform: "rotate(360deg)" }], { duration: 1000, iterations: Infinity });
+          spin.playbackRate = s.turns;
+        } else if (s.turns !== turns) spin.updatePlaybackRate(s.turns);   // changes speed without a jump
+        turns = s.turns;
+        if (spin.playState !== "running") spin.play();
+      };
+      return el;
+    }
+
+    function macBuild(el) {
+      el.classList.add("w-mac");
+      const head = document.createElement("div");
+      head.className = "mc-head";
+      const lab = document.createElement("span");
+      lab.className = "lab"; lab.textContent = "Mac";
+      const note = document.createElement("span");
+      note.className = "mc-note";
+      head.append(lab, note);
+      const row = document.createElement("div");
+      row.className = "mc-row";
+      const g = { cpu: makeGauge("CPU"), gpu: makeGauge("GPU"), mem: makeGauge("Memory"), heat: makeHeat() };
+      for (const k in g) { g[k].dataset.g = k; row.appendChild(g[k]); }
+      const large = buildLarge();
+      el._mcLarge = large;
+      el._mcFans = [makeFan("L"), makeFan("R")];
+      el.append(head, row, large.wrap, ...el._mcFans);
+    }
+
+    function renderLarge(ui, m) {
+      const s = MacMath.largeStyle(m);
+      const showCpu = gaugeOn("cpu"), showGpu = gaugeOn("gpu"),
+            showMem = gaugeOn("mem"), showHeat = gaugeOn("heat");
+
+      ui.shCpu.style.visibility = showCpu ? "" : "hidden";
+      ui.shGpu.style.visibility = showGpu ? "" : "hidden";
+      ui.cpuGroup.style.display = showCpu ? "" : "none";
+      ui.gpuGroup.style.display = showGpu ? "" : "none";
+      ui.memGroup.style.display = showMem ? "" : "none";
+      ui.center.style.display = showMem ? "" : "none";
+      ui.heatGroup.style.display = showHeat ? "" : "none";
+
+      ui.shCpuNum.textContent = s.cpu != null ? s.cpu + "%" : "--";
+      ui.shCpuNum.style.color = s.cpuNum;
+      ui.cpuBack.style.stroke = s.cpuArc;
+      ui.cpuBar.style.stroke = s.cpuArc;
+      ui.cpuBar.style.display = s.cpu != null && s.cpu > 0 ? "" : "none";
+      ui.cpuBar.setAttribute("stroke-dasharray", (s.cpu != null && s.cpu > 0 ? Math.max(1.5, s.cpu) : 0) + " 100");
+
+      ui.shGpuNum.textContent = s.gpu != null ? s.gpu + "%" : "--";
+      ui.shGpuNum.style.color = s.gpuNum;
+      ui.gpuBack.style.stroke = s.gpuArc;
+      ui.gpuBar.style.stroke = s.gpuArc;
+      ui.gpuBar.style.display = s.gpu != null && s.gpu > 0 ? "" : "none";
+      ui.gpuBar.setAttribute("stroke-dasharray", (s.gpu != null && s.gpu > 0 ? Math.max(1.5, s.gpu) : 0) + " 100");
+
+      ui.big.textContent = s.mem != null ? s.mem + "%" : "--";
+      ui.big.style.color = s.memNum;
+      ui.sub.textContent = s.memSub;
+      ui.sub.style.color = s.memSubColor;
+      ui.sub.style.fontWeight = s.memSubBold ? "600" : "";
+      ui.memBack.style.stroke = s.memArc;
+      ui.memBar.style.stroke = s.memArc;
+      const memFill = s.mem != null && s.mem > 0 ? Math.max(0.8, MEM_TRACK * s.mem / 100) : 0;
+      ui.memBar.style.display = memFill > 0 ? "" : "none";
+      ui.memBar.setAttribute("stroke-dasharray", memFill.toFixed(2) + " " + MEM_FULL.toFixed(2));
+
+      ui.heatSegs.forEach((seg, i) => {
+        const on = s.heat != null && i <= s.heat;
+        seg.style.stroke = on ? s.heatSteps[i] : "#26282e";
+        seg.classList.toggle("mc-pulse", on && s.heatPulse);
+      });
+      ui.heatWord.textContent = s.heatWord;
+      ui.heatWord.style.fill = s.heatWordColor;
+
+      const labelParts = [];
+      if (showCpu && s.cpu != null) labelParts.push("CPU " + s.cpu + "%");
+      if (showGpu && s.gpu != null) labelParts.push("GPU " + s.gpu + "%");
+      if (showMem && s.mem != null) labelParts.push("Memory " + s.mem + "%");
+      if (showHeat && s.heat != null) labelParts.push("Heat " + s.heatWord);
+      ui.svg.setAttribute("aria-label", labelParts.length ? "Mac " + labelParts.join(", ") : "Mac no data");
+    }
+
+    Terrarium.widget({
+      id: "mac",
+      name: "Mac",
+      sizes: ["m", "l", "s"],
+      render(el, data, size) {
+        if (!el._mcLarge || el._mcLarge.wrap.parentNode !== el) { el.textContent = ""; macBuild(el); }
+        const m = data && data.mac;
+        const state = MacMath.freshness(m, Date.now(), lostMac());
+        el.dataset.state = state;
+        el.dataset.size = size;
+        const note = el.querySelector(".mc-note");
+        const sw = state === "ok" && gaugeOn("swap") ? MacMath.swapNote(m) : { text: "", swapping: false };
+        note.textContent = state === "missing" ? "no data" : state === "old" ? "old data" : (size === "s" ? "" : sw.text);
+        note.className = "mc-note" + (sw.swapping ? " swapping" : state !== "ok" ? " old" : "");
+        const fans = settings.fans !== "off" && m && m.fans || [];
+        el.classList.toggle("has-fans", fans.length > 0);
+        el._mcFans.forEach((f, i) => {
+          f.hidden = !fans[i];
+          if (fans[i]) f.show(fans[i], state !== "ok");
+        });
+        if (size === "l") {
+          renderLarge(el._mcLarge, m);
+          return;
+        }
+        const rows = el.querySelector(".mc-row");
+        const small = size === "s";
+        const g = {};
+        rows.childNodes.forEach((d) => { g[d.dataset.g] = d; });
+        for (const k in g) g[k].hidden = !gaugeOn(k) || (small && (k === "gpu" || k === "heat"));
+        if (!m) {
+          for (const k of ["cpu", "gpu", "mem"]) { g[k].show(0); g[k].num.textContent = "-"; }
+          g.heat.show(0); g.heat.word.textContent = "-";
+          return;
+        }
+        if (m.cpu != null) g.cpu.show(m.cpu);
+        if (m.gpu != null) g.gpu.show(m.gpu);
+        if (m.mem != null) g.mem.show(m.mem, ["var(--green)", "var(--amber)", "var(--red)"][m.squeeze || 0]);
+        if (m.heat != null) g.heat.show(m.heat);
+      },
+    });
+  }
+
+
+// The app calls this every two seconds while the panel is open, and with null when it closes.
+window.panel = (state) => {
+  document.body.classList.toggle("closed", !state);
+  if (!state) return;
+  data = state;
+  lastHeard = state.updated * 1000;
+  for (const [id, name] of [["claude", "usage"], ["mac", "mac"], ["antigravity", "antigravity"]]) {
+    const w = widgets[name];
+    w.render(document.getElementById(id), w.needs ? data[w.needs] : data, "l");
+  }
+};
+}
+</script>
+</body>
+</html>

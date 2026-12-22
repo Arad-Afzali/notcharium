@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'SCRIPT_HASH'">
+<title>Terrarium Notch panel</title>
+<style>
+/*TERRARIUM_CSS*/
+</style>
+<style>
+  :root { --w-text: #f1ece3; --w-muted: #a39d93; --w-grey: #8a857c; --w-green: #6cc070; --w-amber: #f0b44c;
+          --w-red: #e8736c; --w-blue: #6fb6e8; --w-lblue: #9fd8ff; --w-purple: #a58ae6;
+          --green: #6fbf73; --amber: #e0a43c; --red: #e0604f; --track: #1c1b19; --text: #e8e4dc; --dim: #8a857c; }
+  * { box-sizing: border-box; min-width: 0; }
+  html, body { margin: 0; background: transparent; overflow: hidden; color: var(--w-text); cursor: default;
+               font-family: -apple-system, system-ui, sans-serif; -webkit-user-select: none; user-select: none; }
+  /* three large widgets of 304 points, 14 apart */
+  #tiles { display: grid; grid-template-columns: repeat(3, 304px); gap: 14px; }
+  #tiles .tile { --round: 24px; --pad: 14px 18px; height: 304px; background: #121212; border-color: #232323; }
+  #tiles .mc-shoulders { margin-top: 2px; }
+  .closed #tiles { display: none; }   /* nothing moves while nobody looks */
+</style>
+<body class="closed">
+<div id="tiles"><section class="tile" id="claude"></section><section class="tile" id="mac"></section><section class="tile" id="antigravity"></section></div>
+<script>
+{
+/*TERRARIUM_JS*/
+
+// The app calls this every two seconds while the panel is open, and with null when it closes.
+window.panel = (state) => {
+  document.body.classList.toggle("closed", !state);
+  if (!state) return;
+  data = state;
+  lastHeard = state.updated * 1000;
+  for (const [id, name] of [["claude", "usage"], ["mac", "mac"], ["antigravity", "antigravity"]]) {
+    const w = widgets[name];
+    w.render(document.getElementById(id), w.needs ? data[w.needs] : data, "l");
+  }
+};
+}
+</script>
+</body>
+</html>

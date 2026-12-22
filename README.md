@@ -9,15 +9,19 @@ status light.
 - **Two rings beside the notch:** Claude's usage on the left, Antigravity's on the
   right. The outer line is the week, the inner line the 5-hour session. The rings
   turn grey when no new numbers arrive.
+- **Three widgets when you hover:** point at the notch or a ring and the notch grows
+  into a panel with Agent Terrarium's large Claude, Mac and Antigravity widgets. It
+  closes when the mouse leaves.
 
-Both stand still, like the notch itself: they look the same on every desktop and in
-full-screen apps, and do not move while those slide past. The app never takes a click
-or the keyboard. The leaf in the menu bar switches the rings and the colour on and off.
+All of it stands still, like the notch itself: it looks the same on every desktop and in
+full-screen apps, and does not move while those slide past. The app never takes the
+keyboard, and takes clicks only on the open panel. The leaf in the menu bar switches the
+rings, the colour and the panel on and off.
 
 ## Needs
 
 - A MacBook with a notch, macOS 14 or later, and Xcode to build it.
-- For the rings: [Agent Terrarium](https://github.com/Arad-Afzali/agent-terrarium)
+- For the rings and the usage widgets: [Agent Terrarium](https://github.com/Arad-Afzali/agent-terrarium)
   running on the same Mac. The colour works without it.
 
 ## Build and open
@@ -32,9 +36,12 @@ Tests: `tests/run.sh`. To check the app on the real screen, from a normal deskto
 
 - The load comes from macOS itself, every 2 seconds, and needs no permission.
 - The usage comes from the file Agent Terrarium keeps on this Mac,
-  `~/.agent-terrarium/state.json`. The app only reads it, and uses only the two
-  usages in it, not the chats or anything else.
-- It opens no network connection.
+  `~/.agent-terrarium/state.json`. The app only reads it, and uses only the usages
+  and the Mac's heat, fans and swap in it, not the chats or anything else. The working
+  days for the week's pace mark come from `config.json` beside it.
+- For the panel it follows where the mouse is, which needs no permission. It sees no
+  clicks and no keys in other apps.
+- It opens no network connection. The panel's page may not load anything either.
 
 ## Files
 
@@ -46,6 +53,11 @@ Tests: `tests/run.sh`. To check the app on the real screen, from a normal deskto
 | `Sources/Screen.swift` | finds the notch; the see-through window and the fixed layer that holds it |
 | `Sources/GlowWindow.swift` | draws the colour, as light, so white menu words stay white |
 | `Sources/RingsWindow.swift` | draws the rings |
+| `Sources/PanelWindow.swift` | the panel that grows out of the notch, and the hovering |
+| `panel/build.py` | builds `Resources/panel.html` from Agent Terrarium's widgets |
+
+When a widget changes in Agent Terrarium, run `/usr/bin/python3 panel/build.py` and build
+the app again. It expects the `agent-terrarium` folder beside this one.
 
 Only Apple's own frameworks are used. The fixed layer needs a few private macOS
 functions (`FixedLayer` in `Sources/Screen.swift`), so this could not go in the App

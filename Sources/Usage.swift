@@ -37,7 +37,7 @@ struct Usage: Equatable {
 }
 
 /// What Agent Terrarium last saved on this Mac. The app only reads the file, and takes
-/// nothing from it but the two usages: no chats, no calendar, no place.
+/// nothing from it but the usages and the Mac's own state: no chats, no calendar, no place.
 struct Terrarium: Equatable {
     var claude: Usage?, antigravity: Usage?
     var fresh = false   // false once Terrarium has stopped saving
@@ -55,5 +55,45 @@ struct Terrarium: Equatable {
     static func read() -> Terrarium {
         guard let data = try? Data(contentsOf: file) else { return Terrarium() }
         return Terrarium(data, now: Date().timeIntervalSince1970)
+    }
+
+    // ---------- for the panel ----------
+    static let settings = file.deletingLastPathComponent().appendingPathComponent("config.json")
+
+    /// What the three widgets show, in the form the web page expects. CPU, GPU and memory are
+    /// the app's own reads, so the panel and the bar always agree.
+    static func panel(_ data: Data?, settings: Data?, load: Load?, now: Double) -> [String: Any] {
+        func object(_ data: Data?) -> [String: Any] {
+            data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
+        }
+        func usage(_ json: Any?) -> [String: Any]? {
+            guard var usage = json as? [String: Any] else { return nil }
+            for name in ["five_hour", "seven_day"] {
+                if let window = usage[name] as? [String: Any], let resets = (window["resets"] as? NSNumber)?.doubleValue, resets < now {
+                    usage[name] = ["pct": 0]
+                }
+            }
+            return usage
+        }
+        let saved = object(data)
+        var state: [String: Any] = ["updated": saved["updated"] ?? 0]
+        state["usage"] = usage(saved["usage"])
+        state["antigravity"] = usage(saved["antigravity"])
+        state["history"] = saved["history"]
+        state["workdays"] = object(settings)["workdays"]
+        var mac = saved["mac"] as? [String: Any] ?? [:]
+        if now - ((mac["t"] as? NSNumber)?.doubleValue ?? 0) > quiet { mac = [:] }
+        if let load {
+            mac["cpu"] = load.cpu.rounded()
+            mac["gpu"] = load.gpu.rounded()
+            mac["mem"] = load.memory.rounded()
+            mac["squeeze"] = load.pressure
+            mac["t"] = now
+        }
+        state["mac"] = mac.isEmpty ? nil : mac
+        return state
+    }
+    static func readPanel(_ load: Load?) -> [String: Any] {
+        panel(try? Data(contentsOf: file), settings: try? Data(contentsOf: settings), load: load, now: Date().timeIntervalSince1970)
     }
 }

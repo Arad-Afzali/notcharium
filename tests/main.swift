@@ -26,6 +26,17 @@ check("amber above that", mood(56) == .amber)
 check("red from 95", mood(95) == .red)
 check("without a reset time, amber from 80", mood(79, "null") == .green && mood(80, "null") == .amber)
 
+// what the panel's page gets
+let file = Data(#"{"updated": 999990, "usage": {"five_hour": {"pct": 42, "resets": 999000}, "seven_day": {"pct": 31, "resets": 1300000}}, "history": [[1, 2, 3]], "mac": {"cpu": 1, "heat": 2, "fans": [[2300, 6800]], "t": 999990}, "sessions": {"x": {"title": "private"}}, "calendar": [1], "weather": {"place": "x"}, "recent": [1], "days": {}}"#.utf8)
+let page = Terrarium.panel(file, settings: Data(#"{"workdays": [1, 2], "weather": {"lat": 1}}"#.utf8), load: Load(cpu: 20.4, gpu: 5, memory: 50), now: now)
+check("the page gets nothing private", Set(page.keys) == ["updated", "usage", "history", "mac", "workdays"])
+check("a window that has reset is zero there too", ((page["usage"] as? [String: Any])?["five_hour"] as? [String: Any])?["pct"] as? Int == 0)
+let mac = page["mac"] as? [String: Any]
+check("the Mac's load is the app's own, its heat and fans are the saved ones", mac?["cpu"] as? Double == 20 && mac?["heat"] as? Int == 2 && mac?["fans"] != nil)
+let old = Terrarium.panel(file, settings: nil, load: Load(cpu: 20, gpu: 5, memory: 50), now: now + 100)["mac"] as? [String: Any]
+check("an old heat is left out", old?["heat"] == nil && old?["cpu"] as? Double == 20)
+check("without any file the page still gets the load", Set(Terrarium.panel(nil, settings: nil, load: Load(), now: now).keys) == ["updated", "mac"])
+
 // load
 let mean = Load.average([Load(cpu: 10, gpu: 0, memory: 40), Load(cpu: 20, gpu: 30, memory: 40), Load(cpu: 60, gpu: 0, memory: 43, pressure: 1)])
 check("averages the reads and keeps the newest pressure", mean == Load(cpu: 30, gpu: 10, memory: 41, pressure: 1))
