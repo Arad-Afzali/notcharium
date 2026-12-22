@@ -34,8 +34,9 @@ check("a pressure change is", mean.differs(from: Load(cpu: 30, gpu: 10, memory: 
 check("colour limits", Tone.cpu(69) == Tone.green && Tone.cpu(70) == Tone.amber && Tone.cpu(85) == Tone.red
       && Tone.gpu(74) == Tone.purple && Tone.gpu(75) == Tone.amber && Tone.gpu(90) == Tone.red && Tone.memory(0) == Tone.blue)
 for percent in [0.0, 3, 10, 25, 70, 100] {
-    let (at, colors) = Glow.stops(percent, Tone.green), places = at.map(\.doubleValue)
-    check("the colour ends at \(Int(percent))%", places.last == percent / 100 && places == places.sorted() && colors.last?.alpha == 0)
+    let line = (0...1000).map { Glow.strength(at: Double($0) / 1000, percent: percent) }
+    let end = line.lastIndex { $0 > 0 }.map { Double($0) / 10 } ?? 0
+    check("the colour ends at \(Int(percent))% and only gets softer", abs(end - percent) <= 0.2 && zip(line, line.dropFirst()).allSatisfy { $0 >= $1 })
 }
 let meter = Meter()
 check("the first read gives no load", meter.read() == nil)

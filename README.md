@@ -3,16 +3,16 @@
 A small Mac app that turns the menu bar around the MacBook's notch into a quiet
 status light.
 
-- **Colour behind the menu bar:** CPU comes in from the left corner, GPU from the
+- **Colour along the menu bar:** CPU comes in from the left corner, GPU from the
   right, and memory spreads from the notch to both sides. The colour ends at the
   number: at 50% it reaches halfway. It turns amber, then red, when the Mac is busy.
 - **Two rings beside the notch:** Claude's usage on the left, Antigravity's on the
   right. The outer line is the week, the inner line the 5-hour session. The rings
   turn grey when no new numbers arrive.
 
-It never takes a click or the keyboard. In full-screen apps the rings hide and the
-colour stays, on the black strip beside the notch. The leaf in the menu bar switches
-the rings, the colour, and the colour in full screen on and off.
+Both stand still, like the notch itself: they look the same on every desktop and in
+full-screen apps, and do not move while those slide past. The app never takes a click
+or the keyboard. The leaf in the menu bar switches the rings and the colour on and off.
 
 ## Needs
 
@@ -43,8 +43,10 @@ Tests: `tests/run.sh`. To check the app on the real screen, from a normal deskto
 | `Sources/App.swift` | starts everything, the two-second timer, the menu bar icon |
 | `Sources/Load.swift` | reads CPU, GPU and memory, and picks their colours |
 | `Sources/Usage.swift` | reads the usage |
-| `Sources/Screen.swift` | finds the notch, tells full screen from a desktop; the see-through window |
-| `Sources/GlowWindow.swift` | draws the colour |
+| `Sources/Screen.swift` | finds the notch; the see-through window and the fixed layer that holds it |
+| `Sources/GlowWindow.swift` | draws the colour, as light, so white menu words stay white |
 | `Sources/RingsWindow.swift` | draws the rings |
 
-Only Apple's own frameworks are used.
+Only Apple's own frameworks are used. The fixed layer needs a few private macOS
+functions (`FixedLayer` in `Sources/Screen.swift`), so this could not go in the App
+Store. If a macOS update removes them, the app still works, but slides with the desktops.
