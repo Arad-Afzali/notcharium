@@ -21,6 +21,14 @@ struct Options: Equatable {
     var glow, cpu, gpu, memory: Bool, strength: Strength
     var panel: Bool, widgets: [String], wait: Wait   // the widgets by their names in the page
 
+    /// Up to 0.2 the app had another name inside, and macOS kept the choices under that.
+    static func bring(from old: String = "com.agentterrarium.notch", to store: UserDefaults = .standard) {
+        let kept = store.persistentDomain(forName: old) ?? [:]
+        for key in switches + ["style", "strength", "wait"] where store.object(forKey: key) == nil {
+            if let value = kept[key] { store.set(value, forKey: key) }
+        }
+    }
+
     static let switches = ["icon", "rings", "claudeRing", "antigravityRing", "glow", "cpu", "gpu", "memory",
                            "panel", "claudeWidget", "macWidget", "antigravityWidget"]
 
@@ -48,15 +56,18 @@ struct Options: Equatable {
 enum Login {
     static var on: Bool { SMAppService.mainApp.status == .enabled }
     static var blocked: Bool { SMAppService.mainApp.status == .requiresApproval }
-    static func set(_ on: Bool) {
+    /// False when macOS refuses.
+    @discardableResult static func set(_ on: Bool) -> Bool {
         do { on ? try SMAppService.mainApp.register() : try SMAppService.mainApp.unregister() }
         catch { NSLog("start at login: %@", "\(error)") }
+        return on ? Login.on || blocked : !Login.on
     }
 }
 
 struct SettingsView: View {
     @State private var login = Login.on
     @State private var blocked = Login.blocked
+    @State private var refused = false
     @AppStorage("icon") private var icon = true
     @AppStorage("rings") private var usage = true
     @AppStorage("claudeRing") private var claude = true
@@ -76,13 +87,16 @@ struct SettingsView: View {
     var body: some View {
         Form {
             Section {
-                Toggle("Start at login", isOn: Binding(get: { login }, set: { Login.set($0); look() }))
+                Toggle("Start at login", isOn: Binding(get: { login }, set: { refused = !Login.set($0); look() }))
                 if blocked {
                     HStack {
                         Text("macOS is waiting for your OK in Login Items.").foregroundStyle(.secondary)
                         Spacer()
                         Button("Open") { SMAppService.openSystemSettingsLoginItems() }
                     }
+                }
+                if refused {
+                    Text("macOS did not allow this. Move Notcharium to the Applications folder, open it from there, and try again.").foregroundStyle(.secondary)
                 }
                 Toggle("Show the icon in the menu bar", isOn: $icon)
             } footer: {

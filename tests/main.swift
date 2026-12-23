@@ -90,6 +90,13 @@ store.removeObject(forKey: "rings")
 store.set("nonsense", forKey: "strength")
 check("an unknown strength is the normal one", Options(store).strength == .normal)
 store.removePersistentDomain(forName: name)
+let before = name + "-old"
+UserDefaults.standard.setPersistentDomain(["gpu": false, "style": "Corner glow", "wait": "After a second"], forName: before)
+store.set("Right away", forKey: "wait")
+Options.bring(from: before, to: store)
+check("the choices of an older version come along, newer ones stay", !Options(store).gpu && Options(store).corner && Options(store).wait == .none)
+UserDefaults.standard.removePersistentDomain(forName: before)
+store.removePersistentDomain(forName: name)
 check("the strongest colour stays within what can be drawn", Options.Strength.strong.factor * Glow.strength(at: 0, percent: 100) <= 1)
 
 // every MacBook with a notch. The notch's size on the others is worked out from the 14-inch one

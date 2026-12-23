@@ -169,6 +169,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         show()
         print(", and after switching off and on \(held())")
         print("start at login: \(Login.on)")
+        if CommandLine.arguments.contains("--login") {   // macOS shows a message about it, so only when asked
+            let was = Login.on
+            print("  switched the other way \(Login.set(!was)), and back \(Login.set(was)), as before \(Login.on == was)")
+        }
         print("load: cpu \(Int(load.cpu)), gpu \(Int(load.gpu)), memory \(Int(load.memory)), pressure \(load.pressure)")
         func text(_ u: Usage?) -> String { u.map { "session \($0.session?.percent ?? -1), week \($0.week?.percent ?? -1)" } ?? "none" }
         print("claude: \(text(usage.claude)) | antigravity: \(text(usage.antigravity)) | fresh \(usage.fresh)")
@@ -212,6 +216,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
 @main enum Main {
     static func main() {
+        Options.bring()
         let app = NSApplication.shared, delegate = App()
         app.setActivationPolicy(.accessory)
         app.delegate = delegate

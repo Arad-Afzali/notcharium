@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
   <key>CFBundleName</key><string>Notcharium</string>
-  <key>CFBundleIdentifier</key><string>com.agentterrarium.notch</string>
+  <key>CFBundleIdentifier</key><string>io.github.arad-afzali.notcharium</string>
   <key>CFBundleExecutable</key><string>Notcharium</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundlePackageType</key><string>APPL</string>

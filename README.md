@@ -84,6 +84,7 @@ This needs Xcode.
 
 `./dmg.sh` packs it into a disk image. Tests: `tests/run.sh`. To check the app on the real screen, from a normal desktop:
 `"build/Notcharium.app/Contents/MacOS/Notcharium" --test`
+(with `--login` too, it also switches start at login on and off once).
 
 ## What it reads
 
