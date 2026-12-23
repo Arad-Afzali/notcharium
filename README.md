@@ -1,7 +1,7 @@
-# Terrarium Notch
+# Notcharium
 
-A small Mac app that turns the menu bar around the MacBook's notch into a quiet
-status light.
+The home of *Terrarium Notch*, a small Mac app that turns the menu bar around the
+MacBook's notch into a quiet status light.
 
 - **Colour along the menu bar:** CPU comes in from the left corner, GPU from the
   right, and memory spreads from the notch to both sides. The colour ends at the
@@ -32,10 +32,16 @@ it runs shows Settings too, for when the menu bar has no room for the icon.
 
 - A MacBook with a notch, macOS 14 or later, and Xcode to build it.
 - For the rings and the usage widgets: [Agent Terrarium](https://github.com/Arad-Afzali/agent-terrarium)
-  running on the same Mac. The colour works without it.
+  running on the same Mac. The colour works without it, and Settings can switch the
+  rings off.
+
+So far it is tested only on a 14-inch MacBook Pro with a dark wallpaper, not with an
+outside monitor.
 
 ## Build and open
 
+    git clone https://github.com/Arad-Afzali/notcharium.git
+    cd notcharium
     ./build.sh
     open "build/Terrarium Notch.app"
 
@@ -75,3 +81,8 @@ the app again. It expects the `agent-terrarium` folder beside this one.
 Only Apple's own frameworks are used. The fixed layer needs a few private macOS
 functions (`FixedLayer` in `Sources/Screen.swift`), so this could not go in the App
 Store. If a macOS update removes them, the app still works, but slides with the desktops.
+
+## Licence
+
+MIT, see `LICENSE`. This is a personal project. It is not made by, or connected with,
+Anthropic, Google or Apple; their product names only say whose usage is shown.
