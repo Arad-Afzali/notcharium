@@ -4,9 +4,19 @@ import WebKit
 /// The panel with the three large widgets. The black of the notch itself grows into it, and
 /// shrinks back. The widgets are Agent Terrarium's own (see panel/build.py), in a web page.
 final class Panel: NSObject, WKNavigationDelegate {
-    /// Widgets of 304 points, 14 apart, with 16 around them.
-    static func size(_ widgets: Int) -> CGSize { CGSize(width: 304 * widgets + 14 * (widgets - 1) + 32, height: 366) }
-    private var size = Panel.size(3)
+    /// Where things are for a screen: widgets of 304 points, 14 apart, 16 beside and 18 below
+    /// them, and above them the notch. All of it scaled like the notch, but the text stays
+    /// readable and the panel stays on the screen.
+    struct Layout {
+        let scale: CGFloat, size: CGSize, page: CGRect   // the page from the panel's bottom left
+        init(_ top: Top, widgets: Int) {
+            let n = CGFloat(max(1, widgets)), width = 304 * n + 14 * (n - 1) + 32
+            scale = min(max(0.8, top.scale), (top.frame.width - 24) / width)
+            page = CGRect(x: 16 * scale, y: 18 * scale, width: (width - 32) * scale, height: 304 * scale)
+            size = CGSize(width: width * scale, height: page.maxY + max(44 * scale, top.depth + 5))
+        }
+    }
+    private var size = CGSize.zero
     private static let shade: CGFloat = 44              // room for the shadow
     let window = ClearWindow(level: 27)
     private let black = CALayer(), cut = CALayer(), page: WKWebView   // cut: the widgets show only on the black
@@ -14,6 +24,7 @@ final class Panel: NSObject, WKNavigationDelegate {
     private var notch = CGRect.zero, top = CGRect.zero   // in the window, and on the screen
     private(set) var isOpen = false
     private var ready = false, waiting: String?, hiding: DispatchWorkItem?
+    private(set) var failed: String?   // for the tests: the page's last error
     var opened = 0.0   // for the self-test: when the page first showed its numbers
 
     override init() {
@@ -51,15 +62,17 @@ final class Panel: NSObject, WKNavigationDelegate {
     }
 
     func place(_ t: Top, widgets: Int) {
-        size = Panel.size(max(1, widgets))
+        let layout = Layout(t, widgets: widgets)
+        size = layout.size
         let shade = Panel.shade, wide = size.width + 2 * shade, high = size.height + shade
         let middle = t.frame.minX + (t.notch.lowerBound + t.notch.upperBound) / 2
         window.setFrame(CGRect(x: middle - wide / 2, y: t.frame.maxY - high, width: wide, height: high), display: true)
         let width = t.notch.upperBound - t.notch.lowerBound
-        notch = CGRect(x: (wide - width) / 2, y: high - 38, width: width, height: 38)
+        notch = CGRect(x: (wide - width) / 2, y: high - t.depth, width: width, height: t.depth)
         top = CGRect(x: middle - size.width / 2, y: t.frame.maxY - size.height, width: size.width, height: size.height + 2)
         inside.frame = CGRect(x: 0, y: 0, width: wide, height: high)
-        page.frame = CGRect(x: shade + 16, y: shade + 18, width: size.width - 32, height: 304)
+        page.frame = layout.page.offsetBy(dx: shade, dy: shade)
+        page.pageZoom = layout.scale
         isOpen ? shape(grown, 34, 0.5, seconds: 0) : shape(notch, 11, 0, seconds: 0)
     }
 
@@ -104,7 +117,10 @@ final class Panel: NSObject, WKNavigationDelegate {
     private func run(_ script: String) {
         guard ready else { waiting = script; return }
         page.evaluateJavaScript(script) { [weak self] _, error in
-            if let error { NSLog("panel: %@", "\(error)") }
+            if let error {
+                self?.failed = "\((error as NSError).userInfo["WKJavaScriptExceptionMessage"] ?? error)"
+                NSLog("panel: %@", self?.failed ?? "")
+            }
             if let self, self.opened == 0 { self.opened = CACurrentMediaTime() }
         }
     }
@@ -142,6 +158,21 @@ final class Panel: NSObject, WKNavigationDelegate {
             guard isOpen == (alpha > 0) else { return }   // changed its mind meanwhile
             NSAnimationContext.runAnimationGroup { $0.duration = seconds; page.animator().alphaValue = alpha }
         }
+    }
+
+    /// For the pictures: the page as an image. `wait` lets time pass until something is true.
+    func still(_ state: [String: Any], wait: (Double, () -> Bool) -> Void) -> NSImage {
+        var image: NSImage?
+        page.alphaValue = 1
+        isOpen = true
+        update(state)
+        wait(5) { opened > 0 }
+        wait(0.3) { false }
+        let settings = WKSnapshotConfiguration()
+        settings.snapshotWidth = NSNumber(value: Double(page.bounds.width) * 2)
+        page.takeSnapshot(with: settings) { shot, _ in image = shot }
+        wait(5) { image != nil }
+        return image ?? NSImage()
     }
 
     /// For the self-test: what the page shows.

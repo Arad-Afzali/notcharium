@@ -1,7 +1,19 @@
 # Notcharium
 
-The home of *Terrarium Notch*, a small Mac app that turns the menu bar around the
-MacBook's notch into a quiet status light.
+A small Mac app that turns the menu bar around the MacBook's notch into a quiet
+status light.
+
+![The menu bar with soft green, blue and purple light, and two small rings beside the notch](docs/bar.png)
+
+When the Mac is busy, the colours reach further and turn amber or red:
+
+![The same menu bar with longer amber and red light](docs/busy.png)
+
+Point at the notch, and it grows into three widgets:
+
+![The open panel with the Claude, Mac and Antigravity widgets](docs/panel.png)
+
+The pictures are drawn by the app's own code with sample numbers.
 
 - **Colour along the menu bar:** CPU comes in from the left corner, GPU from the
   right, and memory spreads from the notch to both sides. The colour ends at the
@@ -35,18 +47,20 @@ it runs shows Settings too, for when the menu bar has no room for the icon.
   running on the same Mac. The colour works without it, and Settings can switch the
   rings off.
 
-So far it is tested only on a 14-inch MacBook Pro with a dark wallpaper, not with an
-outside monitor.
+It fits every MacBook with a notch, 13 to 16 inches, at any resolution: it asks macOS where
+the notch is, and everything follows its size. It is in daily use only on a 14-inch MacBook
+Pro with a dark wallpaper. The other sizes are checked by tests and drawn pictures, not yet
+on the real thing, so reports are welcome.
 
 ## Build and open
 
     git clone https://github.com/Arad-Afzali/notcharium.git
     cd notcharium
     ./build.sh
-    open "build/Terrarium Notch.app"
+    open "build/Notcharium.app"
 
 Tests: `tests/run.sh`. To check the app on the real screen, from a normal desktop:
-`"build/Terrarium Notch.app/Contents/MacOS/TerrariumNotch" --test`
+`"build/Notcharium.app/Contents/MacOS/Notcharium" --test`
 
 ## What it reads
 
@@ -73,6 +87,7 @@ Tests: `tests/run.sh`. To check the app on the real screen, from a normal deskto
 | `Sources/PanelWindow.swift` | the panel that grows out of the notch, and the hovering |
 | `Sources/Icon.swift` | draws the menu bar icon |
 | `icon/build.sh` | draws the app's icon, `Resources/AppIcon.icns` |
+| `pictures/make.sh` | draws the pictures in `docs/`, and one of every MacBook size in `build/sizes` |
 | `panel/build.py` | builds `Resources/panel.html` from Agent Terrarium's widgets |
 
 When a widget changes in Agent Terrarium, run `/usr/bin/python3 panel/build.py` and build

@@ -118,7 +118,7 @@ struct SettingsView: View {
 final class SettingsWindow {
     private lazy var window: NSWindow = {
         let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView()))
-        window.title = "Terrarium Notch"
+        window.title = "Notcharium"
         window.styleMask = [.titled, .closable]
         window.isReleasedWhenClosed = false
         window.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]   // where the user is now

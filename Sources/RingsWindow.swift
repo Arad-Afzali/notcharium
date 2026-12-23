@@ -58,16 +58,18 @@ final class Rings {
         window.contentView = view
     }
 
-    /// Each ring is 28 points, 4 from the notch.
     func place(_ top: Top) {
-        let notch = top.notch.upperBound - top.notch.lowerBound
-        window.setFrame(CGRect(x: top.frame.minX + top.notch.lowerBound - 36, y: top.frame.maxY - 38,
-                               width: notch + 72, height: 38), display: true)
+        let place = top.beside(), k = top.scale
+        window.setFrame(place, display: true)
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        claude.frame = CGRect(x: 4, y: 5, width: 28, height: 28)
-        antigravity.frame = CGRect(x: notch + 40, y: 5, width: 28, height: 28)
+        for (ring, x) in [(claude, 18 * k), (antigravity, place.width - 18 * k)] {
+            ring.bounds = CGRect(x: 0, y: 0, width: 28, height: 28)
+            ring.position = CGPoint(x: x, y: top.depth / 2)
+            ring.setAffineTransform(CGAffineTransform(scaleX: k, y: k))
+        }
         CATransaction.commit()
+        drawn = []
     }
 
     func choose(claude: Bool, antigravity: Bool) {
@@ -97,7 +99,7 @@ final class Rings {
         }
         guard new != drawn else { return }
         drawn = new
-        claude.show(t.claude, fresh: t.fresh, light: light, scale: window.backingScaleFactor)
-        antigravity.show(t.antigravity, fresh: t.fresh, light: light, scale: window.backingScaleFactor)
+        claude.show(t.claude, fresh: t.fresh, light: light, scale: window.backingScaleFactor * 2)
+        antigravity.show(t.antigravity, fresh: t.fresh, light: light, scale: window.backingScaleFactor * 2)
     }
 }

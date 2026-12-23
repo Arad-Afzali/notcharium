@@ -93,6 +93,12 @@ final class Glow {
         drawable.present()
     }
 
+    /// For the pictures: the strip for a load, with its width and height.
+    func still(_ load: Load) -> ([UInt32], Int, Int) {
+        shown = Look(load)
+        return (picture(), width, height)
+    }
+
     /// The strip as blue, green, red and cover, one byte each.
     private func picture() -> [UInt32] {
         // Whole numbers, since this runs for every frame of a glide: colours up to 65280, the

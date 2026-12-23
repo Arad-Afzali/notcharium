@@ -27,7 +27,7 @@ enum Icon {
             return true
         }
         image.isTemplate = true
-        image.accessibilityDescription = "Terrarium Notch"
+        image.accessibilityDescription = "Notcharium"
         return image
     }()
 }

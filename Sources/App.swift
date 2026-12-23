@@ -74,10 +74,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// The notch with its rings; once open, the whole panel.
     private var zone: CGRect {
         if panel.isOpen { return panel.area }
-        guard let top else { return .zero }
-        let left: CGFloat = options.rings && options.claudeRing ? 36 : 0, right: CGFloat = options.rings && options.antigravityRing ? 36 : 0
-        return CGRect(x: top.frame.minX + top.notch.lowerBound - left, y: top.frame.maxY - 38,
-                      width: top.notch.upperBound - top.notch.lowerBound + left + right, height: 40)   // the very top edge counts too
+        guard var zone = top?.beside(left: options.rings && options.claudeRing, right: options.rings && options.antigravityRing) else { return .zero }
+        zone.size.height += 2   // the very top edge counts too
+        return zone
     }
     private var widgets: [String: Any] {
         Terrarium.readPanel(measured ? load : nil).merging(["show": options.widgets]) { $1 }
@@ -104,7 +103,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         add("Start at login", #selector(flipLogin), Login.on)
         add("Settings…", #selector(openSettings), shortcut: ",")
         menu.addItem(.separator())
-        menu.addItem(withTitle: "Quit Terrarium Notch", action: #selector(NSApplication.terminate), keyEquivalent: "q")
+        menu.addItem(withTitle: "Quit Notcharium", action: #selector(NSApplication.terminate), keyEquivalent: "q")
     }
     @objc private func flip(_ row: NSMenuItem) {
         UserDefaults.standard.set(row.state == .off, forKey: row.representedObject as! String)
@@ -148,6 +147,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         windows.forEach { $0.show(false) }
         show()
         print(", and after switching off and on \(held())")
+        print("start at login: \(Login.on)")
         print("load: cpu \(Int(load.cpu)), gpu \(Int(load.gpu)), memory \(Int(load.memory)), pressure \(load.pressure)")
         func text(_ u: Usage?) -> String { u.map { "session \($0.session?.percent ?? -1), week \($0.week?.percent ?? -1)" } ?? "none" }
         print("claude: \(text(usage.claude)) | antigravity: \(text(usage.antigravity)) | fresh \(usage.fresh)")

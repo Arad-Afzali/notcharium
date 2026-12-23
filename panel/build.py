@@ -42,6 +42,7 @@ js = "".join((
     'const settings = { gauges: "cpu gpu mem heat swap", fans: "on" };\n',
     cut(read(WEB, "js", "01-settings.js"), "  function lostMac()", "  const WEATHER ="),
     cut(read(WEB, "js", "10-pages.js"), "  function svgEl(", "\n  }\n") + "\n  }\n",
+    cut(read(WEB, "js", "05-baby.js"), "  function reducedMotion()", "\n  }\n") + "\n  }\n",
     cut(render, "  function addSvg", "  // the chat's name, cut"),
     read(WEB, "js", "widgets", "usage.js"),
     read(WEB, "js", "widgets", "mac.js"),

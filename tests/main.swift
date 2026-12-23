@@ -70,7 +70,28 @@ store.set("nonsense", forKey: "strength")
 check("an unknown strength is the normal one", Options(store).strength == .normal)
 store.removePersistentDomain(forName: name)
 check("the strongest colour stays within what can be drawn", Options.Strength.strong.factor * Glow.strength(at: 0, percent: 100) <= 1)
-check("the panel is as wide as its widgets", [1, 2, 3].map { Panel.size($0).width } == [336, 654, 972])
+
+// every MacBook with a notch. The notch's size on the others is worked out from the 14-inch one
+// (220 x 38 points at 1800 wide); the app itself always asks macOS.
+func mac(_ width: CGFloat, _ height: CGFloat, _ notch: CGFloat, _ depth: CGFloat) -> Top {
+    Top(frame: CGRect(x: 0, y: 0, width: width, height: height), bar: depth + 1, notch: (width - notch) / 2...(width + notch) / 2, depth: depth)
+}
+let macs = [("13-inch", mac(1470, 956, 185, 32)), ("13-inch, larger text", mac(1280, 832, 160, 28)), ("13-inch, largest text", mac(1024, 665, 128, 22)),
+            ("14-inch", mac(1512, 982, 185, 32)), ("14-inch, more space", mac(1800, 1169, 220, 38)),
+            ("15-inch", mac(1710, 1107, 190, 32)), ("15-inch, more space", mac(1920, 1243, 214, 36)),
+            ("16-inch", mac(1728, 1117, 185, 32)), ("16-inch, more space", mac(2056, 1329, 220, 38))]
+for (name, top) in macs {
+    let rings = top.beside(), ring = 28 * top.scale
+    check("\(name): the rings fit beside the notch and in the menu bar", ring <= top.depth && rings.minY >= top.frame.maxY - top.bar
+        && abs(rings.midX - top.frame.midX) < 1)
+    for widgets in 1...3 {
+        let panel = Panel.Layout(top, widgets: widgets)
+        check("\(name): the panel with \(widgets) fits, below the notch", panel.size.width <= top.frame.width - 20 && panel.size.height < top.frame.height / 2
+            && panel.size.height - panel.page.maxY > top.depth && panel.size.width > top.notch.upperBound - top.notch.lowerBound)
+    }
+}
+check("on the screen it was drawn for nothing changed", Panel.Layout(macs[4].1, widgets: 3).size == CGSize(width: 972, height: 366)
+    && macs[4].1.beside() == CGRect(x: 754, y: 1131, width: 292, height: 38))
 
 // load
 let mean = Load.average([Load(cpu: 10, gpu: 0, memory: 40), Load(cpu: 20, gpu: 30, memory: 40), Load(cpu: 60, gpu: 0, memory: 43, pressure: 1)])
@@ -89,6 +110,30 @@ check("the first read gives no load", meter.read() == nil)
 Thread.sleep(forTimeInterval: 1)
 let real = meter.read()
 check("this Mac's load is inside 0 to 100", real.map { [$0.cpu, $0.gpu, $0.memory].allSatisfy { (0...100).contains($0) } && $0.memory > 0 } ?? false)
+
+// the page draws every state without an error
+let panel = Panel()
+panel.place(macs[4].1, widgets: 3)
+func usage(_ session: Double, _ week: Double, left: Double, at: Double) -> [String: Any] {
+    ["five_hour": ["pct": session, "resets": at + left], "seven_day": ["pct": week, "resets": at + 86400], "t": at]
+}
+let clock = Date().timeIntervalSince1970, all = ["claude", "mac", "antigravity"]
+let states: [(String, [String: Any])] = [
+    ("nothing yet", ["updated": 0]),
+    ("calm", ["updated": clock, "usage": usage(10, 20, left: 9000, at: clock), "antigravity": usage(0, 0, left: 9000, at: clock),
+              "mac": ["cpu": 5, "gpu": 3, "mem": 40, "squeeze": 0, "heat": 0, "fans": [[0, 6800], [0, 6800]], "swap": 0, "t": clock]]),
+    ("busy, fans turning", ["updated": clock, "usage": usage(97, 80, left: 9000, at: clock), "history": (0..<20).map { [clock - 60 * Double(20 - $0), 60 + 2 * Double($0), 80] },
+              "workdays": [1, 2, 3, 4, 5], "antigravity": usage(60, 90, left: 100, at: clock),
+              "mac": ["cpu": 97, "gpu": 95, "mem": 92, "squeeze": 2, "heat": 3, "fans": [[5200, 6800], [5300, 6800]], "swap": 7.5, "t": clock]]),
+    ("one fan, no heat", ["updated": clock, "mac": ["cpu": 50, "gpu": 80, "mem": 70, "squeeze": 1, "fans": [[2300, 6800]], "t": clock]]),
+    ("old numbers", ["updated": clock - 4000, "usage": usage(30, 30, left: 9000, at: clock - 4000), "mac": ["cpu": 20, "mem": 50, "t": clock - 4000]])]
+for (name, state) in states {
+    let image = panel.still(state.merging(["show": all]) { $1 }) { time, done in
+        let end = Date() + time
+        while !done() && Date() < end { RunLoop.main.run(until: Date() + 0.02) }
+    }
+    check("the widgets draw: \(name)" + (panel.failed.map { " (" + $0 + ")" } ?? ""), panel.failed == nil && image.size.width > 0)
+}
 
 print(failed == 0 ? "all passed" : "\(failed) failed")
 exit(failed == 0 ? 0 : 1)

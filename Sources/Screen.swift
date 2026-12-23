@@ -5,13 +5,25 @@ struct Top: Equatable {
     var frame: CGRect        // the whole screen
     var bar: CGFloat         // the menu bar's height
     var notch: ClosedRange<CGFloat>   // from the screen's left edge
+    var depth: CGFloat       // the notch's height
+
+    /// The app was drawn beside a notch 38 points high. The notch is about as large on every
+    /// MacBook, but its points differ with the model and the chosen resolution, so everything
+    /// follows its height and looks equally large on all of them.
+    var scale: CGFloat { min(1.6, max(0.5, depth / 38)) }
+
+    /// The notch with the rings beside it: 28 points each, 4 from the notch, 4 from the outside.
+    func beside(left: Bool = true, right: Bool = true) -> CGRect {
+        let ring = 36 * scale, l = left ? ring : 0, r = right ? ring : 0
+        return CGRect(x: frame.minX + notch.lowerBound - l, y: frame.maxY - depth, width: notch.upperBound - notch.lowerBound + l + r, height: depth)
+    }
 
     static func find() -> Top? {
         for screen in NSScreen.screens {
             guard let left = screen.auxiliaryTopLeftArea, let right = screen.auxiliaryTopRightArea else { continue }
             let bar = max(screen.safeAreaInsets.top, screen.frame.maxY - screen.visibleFrame.maxY)
             return Top(frame: screen.frame, bar: min(bar, screen.safeAreaInsets.top + 2),
-                       notch: left.width...(screen.frame.width - right.width))
+                       notch: left.width...(screen.frame.width - right.width), depth: screen.safeAreaInsets.top)
         }
         return nil   // no notch: an outside monitor, or the lid is closed
     }

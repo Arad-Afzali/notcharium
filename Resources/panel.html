@@ -1,8 +1,8 @@
 <!DOCTYPE html>
 <html lang="en">
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-guwTAvAdxN8bsk9ZH9Qzz4W2oTBmCHXdK1qfYnHnG8w='">
-<title>Terrarium Notch panel</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-KefsBnQCJ+YuLLrytCVpbC8FuvpJtHnTlTjScEvCXGI='">
+<title>Notcharium panel</title>
 <style>
   /* ---------- the Mac gauges ---------- */
   /* round gauges for CPU, GPU, memory and heat; no panel draws them until the Mac widget */
@@ -227,6 +227,9 @@ const settings = { gauges: "cpu gpu mem heat swap", fans: "on" };
     for (const k in attrs) e.setAttribute(k, attrs[k]);
     if (text != null) e.textContent = text;
     return e;
+  }
+  function reducedMotion() {
+    return typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
   }
   function addSvg(parent, tag, attrs) {
     return parent.appendChild(svgEl(tag, attrs));
