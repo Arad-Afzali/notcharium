@@ -1,8 +1,8 @@
 import AppKit
 
 /// The 5-hour limit as one soft light bent around the corner between the notch and the top of
-/// the screen: Claude's on the left, Antigravity's on the right. It starts at the bottom of the
-/// notch, climbs its side, and runs out along the top edge as more is used.
+/// the screen: Claude's on the left, Antigravity's on the right. It starts where the
+/// notch's rounded bottom corner ends, climbs its side, and runs out along the top edge as more is used.
 ///
 /// Its colours and limits are those of the session ring in the widgets. It lies over the memory
 /// light, and is shown instead of the rings.
@@ -64,18 +64,19 @@ final class Corner {
 
     // ---------- the drawing, in points beside a notch 38 high ----------
     /// The line the light follows: up beside the notch, round the corner, out along the top.
-    /// How far a point is from it, and how far along it: 0 is at the bottom, 80 the far end.
+    /// How far a point is from it, and how far along it: 0 is where the
+    /// notch's rounded bottom corner ends, 11 above its bottom, and 74 the far end.
     static func line(_ x: Double, _ y: Double) -> (away: Double, along: Double) {
-        let up = (away: abs(x - 2), along: 33 - y), out = (away: abs(y - 3), along: 21 + 4.5 * .pi + x - 11)
-        if x < 11 && y < 12 { return (abs(hypot(11 - x, 12 - y) - 9), 21 + 9 * atan2(12 - y, 11 - x)) }
+        let up = (away: abs(x - 2), along: 27 - y), out = (away: abs(y - 3), along: 15 + 4.5 * .pi + x - 11)
+        if x < 11 && y < 12 { return (abs(hypot(11 - x, 12 - y) - 9), 15 + 9 * atan2(12 - y, 11 - x)) }
         return x < 11 ? up : y < 12 ? out : up.away < out.away ? up : out
     }
     /// How much of the light is left there: full for the first half, then softer to its end.
     static func share(_ along: Double, percent: Double) -> Double {
         guard percent > 0 else { return 0 }
         func smooth(_ v: Double) -> Double { let t = min(1, max(0, v)); return t * t * (3 - 2 * t) }
-        let end = 0.8 * min(100, percent)
-        return smooth((along + 5) / 12) * (1 - smooth((along - end / 2) / (end / 2 + 4)))
+        let end = 0.74 * min(100, percent)
+        return smooth(along / 5) * (1 - smooth((along - end / 2) / (end / 2 + 4)))
     }
     /// A soft stroke of that width, as strong as it still is that far from its middle.
     private static func stroke(_ away: Double, width: Double, blur: Double) -> Double {

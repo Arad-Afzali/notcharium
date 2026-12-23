@@ -26,7 +26,7 @@ The pictures are drawn by the app's own code with sample numbers.
   right. The outer line is the week, the inner line the 5-hour session. The rings
   turn grey when no new numbers arrive.
 - **Or a corner glow instead of the rings:** only the 5-hour session, as a soft light
-  around the corner of the notch. As more is used, it goes from the bottom of the notch up
+  around the corner of the notch. As more is used, it goes from the notch's lower corner up
   its side and out along the top of the screen. The colours are the widget's: green, amber
   when you use it faster than the time passes, red when it is all used. It gets faint when
   no new numbers arrive.
