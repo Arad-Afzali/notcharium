@@ -66,7 +66,7 @@ check("a small change takes few pictures, a big one or a new colour all", look(2
 let name = "terrarium-notch-tests", store = UserDefaults(suiteName: name)!
 store.removePersistentDomain(forName: name)
 let first = Options(store)
-check("at first everything is on, at normal strength", first.rings && first.claude && first.antigravity && first.glow && first.cpu
+check("at first everything is on, at normal strength", first.icon && first.rings && first.claude && first.antigravity && first.glow && first.cpu
     && first.gpu && first.memory && first.panel && first.widgets == ["claude", "mac", "antigravity"] && first.strength == .normal && first.wait == .none)
 var announced = 0
 let ear = NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: nil) { _ in announced += 1 }
@@ -108,6 +108,7 @@ for (name, top) in macs {
     for widgets in 1...3 {
         let panel = Panel.Layout(top, widgets: widgets)
         check("\(name): the panel with \(widgets) fits, below the notch", panel.size.width <= top.frame.width - 20 && panel.size.height < top.frame.height / 2
+            && panel.gear.minX > (panel.size.width + top.notch.upperBound - top.notch.lowerBound) / 2 && panel.gear.minY >= panel.page.maxY && panel.gear.maxY <= panel.size.height
             && panel.size.height - panel.page.maxY > top.depth && panel.size.width > top.notch.upperBound - top.notch.lowerBound)
     }
 }
@@ -135,6 +136,10 @@ check("this Mac's load is inside 0 to 100", real.map { [$0.cpu, $0.gpu, $0.memor
 // the page draws every state without an error
 let panel = Panel()
 panel.place(macs[4].1, widgets: 3)
+var pressed = 0
+panel.gear.press = { pressed += 1 }
+panel.gear.performClick(nil)
+check("the gear answers a click, also while another app is in front", pressed == 1 && panel.gear.acceptsFirstMouse(for: nil))
 func usage(_ session: Double, _ week: Double, left: Double, at: Double) -> [String: Any] {
     ["five_hour": ["pct": session, "resets": at + left], "seven_day": ["pct": week, "resets": at + 86400], "t": at]
 }

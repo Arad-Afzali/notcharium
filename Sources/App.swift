@@ -4,13 +4,16 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let glow = Glow(), corner = Corner(), rings = Rings(), panel = Panel(), meter = Meter(), settings = SettingsWindow()
     private lazy var hover = Hover(zone: { [unowned self] in zone }, touch: { [unowned self] in panel.touch($0) },
                                    turn: { [unowned self] in turn($0) })
+    private let menu = NSMenu()
     private var item: NSStatusItem!, look: NSKeyValueObservation?, timer: Timer?
     private var options = Options(), load = Load(), measured = false, usage = Terrarium()
     private var top: Top?, light = false, awake = true
 
     func applicationDidFinishLaunching(_ note: Notification) {
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        item.button?.image = Icon.menuBar
+        menu.delegate = self
+        icon()
+        panel.gear.press = { [unowned self] in turn(false); settings.show() }
         // the menu bar follows the wallpaper, not the Mac's light or dark mode; its icons know which
         look = item.button?.observe(\.effectiveAppearance, options: [.initial]) { [weak self] button, _ in
             let name = button.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua, .vibrantLight, .vibrantDark])
@@ -23,9 +26,6 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         screens.addObserver(self, selector: #selector(slept), name: NSWorkspace.screensDidSleepNotification, object: nil)
         screens.addObserver(self, selector: #selector(woke), name: NSWorkspace.screensDidWakeNotification, object: nil)
 
-        let menu = NSMenu()
-        menu.delegate = self
-        item.menu = menu
         place()
         let timer = Timer(timeInterval: 2, target: self, selector: #selector(tick), userInfo: nil, repeats: true)
         timer.tolerance = 0.3
@@ -92,6 +92,14 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     // ---------- the menu bar icon ----------
+    /// Hidden, it stays there without a picture or a width: it is how the app knows whether the
+    /// menu bar is light or dark, and macOS tells that only to icons it shows.
+    private func icon() {
+        item.length = options.icon ? NSStatusItem.squareLength : 0
+        item.button?.image = options.icon ? Icon.menuBar : nil
+        item.button?.isEnabled = options.icon
+        item.menu = options.icon ? menu : nil
+    }
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
         func add(_ title: String, _ action: Selector, _ on: Bool = false, key: String? = nil, shortcut: String = "") {
@@ -136,6 +144,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let new = Options()
             guard new != options else { return }
             options = new
+            icon()
             place()
         }
     }
@@ -171,9 +180,22 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 NSWindow.windowNumber(at: CGPoint(x: panel.area.minX + x, y: top.frame.maxY - y), belowWindowWithWindowNumber: 0) == panel.window.windowNumber
             }
             let on = hit(500, 200)
+            let gear = panel.window.convertToScreen(panel.gear.convert(panel.gear.bounds, to: nil))
+            let press = panel.gear.press, at = panel.window.convertPoint(fromScreen: CGPoint(x: gear.midX, y: gear.midY))
+            var pressed = false
+            panel.gear.press = { pressed = true }   // Settings would take the keyboard
+            func click(_ type: NSEvent.EventType) -> NSEvent {
+                NSEvent.mouseEvent(with: type, location: at, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                   windowNumber: panel.window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
+            }
+            NSApp.postEvent(click(.leftMouseUp), atStart: false)
+            panel.window.sendEvent(click(.leftMouseDown))
+            print("the gear is there \(hit(gear.midX - panel.area.minX, top.frame.maxY - gear.midY)), icon shown \(options.icon), \(Int(item.button?.window?.frame.width ?? 0)) wide")
             panel.touch(false)   // as when the mouse leaves; macOS needs a moment to notice
             panel.words { [self] in
                 print("panel shows: " + $0)
+                print("the gear answers a click: \(pressed)")
+                panel.gear.press = press
                 DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [self] in
                     print("clicks on the open panel stay on it \(on), beside it they pass \(!hit(-20, 200))")
                     turn(false)

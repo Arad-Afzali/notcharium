@@ -15,7 +15,7 @@ Instead of the rings, a soft glow around the corners of the notch can show the u
 
 Point at the notch, and it grows into three widgets:
 
-![The open panel with the Claude, Mac and Antigravity widgets](docs/panel.png)
+![The open panel with the Claude, Mac and Antigravity widgets, and a gear for the settings](docs/panel.png)
 
 The pictures are drawn by the app's own code with sample numbers.
 
@@ -32,7 +32,8 @@ The pictures are drawn by the app's own code with sample numbers.
   no new numbers arrive.
 - **Three widgets when you hover:** point at the notch or a ring and the notch grows
   into a panel with Agent Terrarium's large Claude, Mac and Antigravity widgets. It
-  closes when the mouse leaves. The rings or the glow hide while it is open.
+  closes when the mouse leaves. The rings or the glow hide while it is open. The gear at its
+  top right opens Settings.
 
 All of it stands still, like the notch itself: it looks the same on every desktop and in
 full-screen apps, and does not move while those slide past. The app never takes the
@@ -40,11 +41,12 @@ keyboard, and takes clicks only on the open panel.
 
 ## Settings
 
-The icon in the menu bar has the main switches and *Settings*. Opening the app again while
-it runs shows Settings too, for when the menu bar has no room for the icon.
+The icon in the menu bar has the main switches and *Settings*. The gear in the panel opens
+Settings too, and so does opening the app again while it runs.
 
 - Start at login. macOS starts the app from where it is now, so switch this on again after
   moving it.
+- The icon: it can be hidden, for a cleaner menu bar.
 - The colour: CPU, GPU and memory one by one, and how strong.
 - The usage: as rings or as the corner glow, Claude's and Antigravity's one by one.
 - The panel: which of the three widgets, and how soon it opens.

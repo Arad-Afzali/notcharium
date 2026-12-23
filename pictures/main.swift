@@ -85,6 +85,9 @@ func picture(_ top: Top, _ sample: Sample, open: Bool, high: CGFloat, style: Opt
         let shot = panel.still(state, wait: { wait($0, until: $1) })
         black(CGRect(x: panel.area.minX, y: high - layout.size.height, width: layout.size.width, height: layout.size.height), 34)
         shot.draw(in: layout.page.offsetBy(dx: panel.area.minX, dy: high - layout.size.height))
+        let gear = panel.gear.image!, place = layout.gear.offsetBy(dx: panel.area.minX, dy: high - layout.size.height)
+        let tinted = NSImage(size: gear.size, flipped: false) { gear.draw(in: $0); NSColor(cgColor: Tone.color(0x8a857c))!.set(); $0.fill(using: .sourceAtop); return true }
+        tinted.draw(in: CGRect(x: place.midX - gear.size.width / 2, y: place.midY - gear.size.height / 2, width: gear.size.width, height: gear.size.height))
     } else {
         let usage = Terrarium(sample.data, now: now), corner = Corner()
         if style == .corner {

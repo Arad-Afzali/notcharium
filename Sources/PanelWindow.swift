@@ -8,12 +8,14 @@ final class Panel: NSObject, WKNavigationDelegate {
     /// them, and above them the notch. All of it scaled like the notch, but the text stays
     /// readable and the panel stays on the screen.
     struct Layout {
-        let scale: CGFloat, size: CGSize, page: CGRect   // the page from the panel's bottom left
+        let scale: CGFloat, size: CGSize, page: CGRect, gear: CGRect   // from the panel's bottom left
         init(_ top: Top, widgets: Int) {
             let n = CGFloat(max(1, widgets)), width = 304 * n + 14 * (n - 1) + 32
             scale = min(max(0.8, top.scale), (top.frame.width - 24) / width)
             page = CGRect(x: 16 * scale, y: 18 * scale, width: (width - 32) * scale, height: 304 * scale)
             size = CGSize(width: width * scale, height: page.maxY + max(44 * scale, top.depth + 5))
+            // in the strip beside the notch, above the last widget's right end
+            gear = CGRect(x: page.maxX - 28 * scale, y: (page.maxY + size.height) / 2 - 14 * scale, width: 28 * scale, height: 28 * scale)
         }
     }
     private var size = CGSize.zero
@@ -21,6 +23,7 @@ final class Panel: NSObject, WKNavigationDelegate {
     let window = ClearWindow(level: 28)
     private let black = CALayer(), cut = CALayer(), page: WKWebView   // cut: the widgets show only on the black
     private let inside = NSView()
+    let gear = Gear()
     private var notch = CGRect.zero, top = CGRect.zero   // in the window, and on the screen
     private(set) var isOpen = false
     private var ready = false, waiting: String?, hiding: DispatchWorkItem?
@@ -46,12 +49,14 @@ final class Panel: NSObject, WKNavigationDelegate {
         inside.wantsLayer = true
         inside.layer!.mask = cut
         inside.addSubview(page)
+        inside.addSubview(gear)
         view.addSubview(inside)
         window.contentView = view
         page.navigationDelegate = self
         page.setValue(false, forKey: "drawsBackground")
         page.underPageBackgroundColor = .clear
         page.alphaValue = 0
+        gear.alphaValue = 0
         // macOS counts a window in the fixed layer as hidden, and WebKit would stop drawing
         let watch = NSSelectorFromString("_setWindowOcclusionDetectionEnabled:")
         if page.responds(to: watch) {
@@ -73,6 +78,8 @@ final class Panel: NSObject, WKNavigationDelegate {
         inside.frame = CGRect(x: 0, y: 0, width: wide, height: high)
         page.frame = layout.page.offsetBy(dx: shade, dy: shade)
         page.pageZoom = layout.scale
+        gear.frame = layout.gear.offsetBy(dx: shade, dy: shade)
+        gear.size = 15 * layout.scale
         isOpen ? shape(grown, 34, 0.5, seconds: 0) : shape(notch, 11, 0, seconds: 0)
     }
 
@@ -156,7 +163,7 @@ final class Panel: NSObject, WKNavigationDelegate {
     private func fade(to alpha: CGFloat, after wait: Double, seconds: Double) {
         DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [self] in
             guard isOpen == (alpha > 0) else { return }   // changed its mind meanwhile
-            NSAnimationContext.runAnimationGroup { $0.duration = seconds; page.animator().alphaValue = alpha }
+            NSAnimationContext.runAnimationGroup { $0.duration = seconds; [page, gear].forEach { $0.animator().alphaValue = alpha } }
         }
     }
 
@@ -182,6 +189,35 @@ final class Panel: NSObject, WKNavigationDelegate {
               + " | visible: " + document.visibilityState + ", clipped: " + [...document.querySelectorAll(".tile")].some((t) => t.scrollHeight > t.clientHeight + 1);
             """, in: nil, in: .defaultClient) { done((try? $0.get() as? String) ?? "no answer") }
     }
+}
+
+/// The panel's button for Settings. It works while another app stays in front.
+final class Gear: NSButton {
+    var size: CGFloat = 15 {
+        didSet { image = NSImage(systemSymbolName: "gearshape.fill", accessibilityDescription: "Settings")?.withSymbolConfiguration(.init(pointSize: size, weight: .regular)) }
+    }
+    private static let calm = NSColor(cgColor: Tone.color(0x8a857c)), bright = NSColor(cgColor: Tone.color(0xf1ece3))
+    var press: () -> Void = {}
+
+    init() {
+        super.init(frame: .zero)
+        isBordered = false
+        imagePosition = .imageOnly
+        contentTintColor = Gear.calm
+        target = self
+        action = #selector(pressed)
+    }
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    @objc private func pressed() { press() }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        trackingAreas.forEach(removeTrackingArea)
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
+    }
+    override func mouseEntered(with event: NSEvent) { contentTintColor = Gear.bright }
+    override func mouseExited(with event: NSEvent) { contentTintColor = Gear.calm }
 }
 
 /// Watches where the mouse is, for the panel. macOS asks no permission for positions, and the

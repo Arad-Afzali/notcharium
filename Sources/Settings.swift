@@ -14,19 +14,21 @@ struct Options: Equatable {
         var seconds: Double { self == .none ? 0.12 : self == .short ? 0.45 : 1 }
     }
 
+    var icon: Bool
     var usage, claude, antigravity: Bool, style: Style
     var rings: Bool { usage && style == .rings }
     var corner: Bool { usage && style == .corner }
     var glow, cpu, gpu, memory: Bool, strength: Strength
     var panel: Bool, widgets: [String], wait: Wait   // the widgets by their names in the page
 
-    static let switches = ["rings", "claudeRing", "antigravityRing", "glow", "cpu", "gpu", "memory",
+    static let switches = ["icon", "rings", "claudeRing", "antigravityRing", "glow", "cpu", "gpu", "memory",
                            "panel", "claudeWidget", "macWidget", "antigravityWidget"]
 
     init(_ store: UserDefaults = .standard) {
         // a switch never touched is on. (Registering that as a default would announce a change
         // each time, and the app reads this again at every change.)
         func on(_ key: String) -> Bool { store.object(forKey: key) == nil || store.bool(forKey: key) }
+        icon = on("icon")
         usage = on("rings")   // the names are from when there were only rings
         claude = on("claudeRing")
         antigravity = on("antigravityRing")
@@ -55,6 +57,7 @@ enum Login {
 struct SettingsView: View {
     @State private var login = Login.on
     @State private var blocked = Login.blocked
+    @AppStorage("icon") private var icon = true
     @AppStorage("rings") private var usage = true
     @AppStorage("claudeRing") private var claude = true
     @AppStorage("antigravityRing") private var antigravity = true
@@ -80,6 +83,12 @@ struct SettingsView: View {
                         Spacer()
                         Button("Open") { SMAppService.openSystemSettingsLoginItems() }
                     }
+                }
+                Toggle("Show the icon in the menu bar", isOn: $icon)
+            } footer: {
+                if !icon {
+                    Text((panel ? "To come back here, click the gear in the widgets, or open" : "To come back here, open") + " Notcharium again.")
+                        .foregroundStyle(.secondary)
                 }
             }
             Section("Colour along the menu bar") {
@@ -112,14 +121,22 @@ struct SettingsView: View {
                     Picker("Open", selection: $wait) { ForEach(Options.Wait.allCases, id: \.self) { Text($0.rawValue) } }
                 }.disabled(!panel)
             }
+            Section {
+                HStack { Spacer(); Button("Quit Notcharium") { NSApp.terminate(nil) } }
+            }
         }
         .formStyle(.grouped)
         .toggleStyle(.switch)
         .controlSize(.small)
-        .frame(width: 400)
+        .frame(width: 400, height: SettingsView.room)   // it scrolls where the screen is too low for all of it
         .fixedSize()
         // it can also be changed in System Settings
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in look() }
+    }
+    /// Nothing where all of it fits.
+    private static var room: CGFloat? {
+        let high = (NSScreen.main ?? NSScreen.screens.first)?.visibleFrame.height ?? 0
+        return high < 1060 ? max(400, high - 60) : nil
     }
     private func look() { login = Login.on; blocked = Login.blocked }
 }
