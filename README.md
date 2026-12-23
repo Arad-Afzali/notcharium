@@ -42,7 +42,7 @@ it runs shows Settings too, for when the menu bar has no room for the icon.
 
 ## Needs
 
-- A MacBook with a notch, macOS 14 or later, and Xcode to build it.
+- A MacBook with a notch, and macOS 14 or later.
 - For the rings and the usage widgets: [Agent Terrarium](https://github.com/Arad-Afzali/agent-terrarium)
   running on the same Mac. The colour works without it, and Settings can switch the
   rings off.
@@ -52,14 +52,26 @@ the notch is, and everything follows its size. It is in daily use only on a 14-i
 Pro with a dark wallpaper. The other sizes are checked by tests and drawn pictures, not yet
 on the real thing, so reports are welcome.
 
+## Install
+
+1. Download the `.dmg` from [Releases](https://github.com/Arad-Afzali/notcharium/releases),
+   open it, and drag Notcharium to Applications.
+2. Open it once. macOS stops it, because the app is not signed with a paid Apple developer
+   account. Choose *Done*, not *Move to Trash*.
+3. Go to System Settings, Privacy & Security, scroll down, and choose *Open Anyway*.
+
+If you would rather not, build it yourself: then there is no such question.
+
 ## Build and open
+
+This needs Xcode.
 
     git clone https://github.com/Arad-Afzali/notcharium.git
     cd notcharium
     ./build.sh
     open "build/Notcharium.app"
 
-Tests: `tests/run.sh`. To check the app on the real screen, from a normal desktop:
+`./dmg.sh` packs it into a disk image. Tests: `tests/run.sh`. To check the app on the real screen, from a normal desktop:
 `"build/Notcharium.app/Contents/MacOS/Notcharium" --test`
 
 ## What it reads
