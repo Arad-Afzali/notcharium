@@ -53,7 +53,9 @@ check("nothing used, no corner glow", along.allSatisfy { Corner.share($0, percen
 check("more use only makes it longer", zip([1.0, 20, 50, 80], [20.0, 50, 80, 100]).allSatisfy { less, more in along.allSatisfy { Corner.share($0, percent: less) <= Corner.share($0, percent: more) } })
 check("it goes round the corner without a jump", abs(Corner.line(2, 12.001).along - Corner.line(2, 11.999).along) < 0.01 && abs(Corner.line(11.001, 3).along - Corner.line(10.999, 3).along) < 0.01)
 check("it is gone at the edges of its window", Corner.share(Corner.line(Corner.reach, 3).along, percent: 100) == 0 && Corner.share(Corner.line(2, 38).along, percent: 100) == 0)
-check("it starts where the notch's rounded corner ends", Corner.share(Corner.line(2, 27).along, percent: 100) == 0 && Corner.share(Corner.line(2, 24).along, percent: 100) > 0.5)
+check("its line starts where the notch's rounded corner ends", Corner.share(Corner.line(2, 27).along, percent: 100, glow: false) == 0 && Corner.share(Corner.line(2, 24).along, percent: 100, glow: false) > 0.5)
+let below = stride(from: 27.0, through: 38, by: 0.5).map { Corner.share(Corner.line(2, $0).along, percent: 100) }
+check("its glow fades out below that", below[0] > 0.5 && below.last! < 0.01 && zip(below, below.dropFirst()).allSatisfy { $0 >= $1 && $0 - $1 < 0.1 })
 
 // a glide costs as many pictures as it needs
 func look(_ cpu: Double) -> Glow.Look { Glow.Look(Load(cpu: cpu, gpu: 10, memory: 50)) }

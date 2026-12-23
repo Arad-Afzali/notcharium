@@ -20,7 +20,7 @@ final class Corner {
     }
 
     static let reach = 72.0   // how far beside the notch it can be seen, where the notch is 38 high
-    private static let behind = 3.0   // and how far it goes on behind the notch, so no gap can show
+    private static let behind = 12.0   // and how far it goes on behind the notch: its rounded corner, so no gap can show
 
     func place(_ top: Top) {
         self.top = top
@@ -65,18 +65,21 @@ final class Corner {
     // ---------- the drawing, in points beside a notch 38 high ----------
     /// The line the light follows: up beside the notch, round the corner, out along the top.
     /// How far a point is from it, and how far along it: 0 is where the
-    /// notch's rounded bottom corner ends, 11 above its bottom, and 74 the far end.
+    /// notch's rounded bottom corner ends, 11 above its bottom, and 74 the far end. Below 0 it
+    /// follows that corner's curve.
     static func line(_ x: Double, _ y: Double) -> (away: Double, along: Double) {
         let up = (away: abs(x - 2), along: 27 - y), out = (away: abs(y - 3), along: 15 + 4.5 * .pi + x - 11)
+        if y > 27 && x < 11 { return (abs(hypot(x + 11, y - 27) - 13), -13 * atan2(y - 27, x + 11)) }
         if x < 11 && y < 12 { return (abs(hypot(11 - x, 12 - y) - 9), 15 + 9 * atan2(12 - y, 11 - x)) }
         return x < 11 ? up : y < 12 ? out : up.away < out.away ? up : out
     }
     /// How much of the light is left there: full for the first half, then softer to its end.
-    static func share(_ along: Double, percent: Double) -> Double {
+    /// The thin line starts at 0; the glow around it fades out below that, so it has no hard end.
+    static func share(_ along: Double, percent: Double, glow: Bool = true) -> Double {
         guard percent > 0 else { return 0 }
         func smooth(_ v: Double) -> Double { let t = min(1, max(0, v)); return t * t * (3 - 2 * t) }
         let end = 0.74 * min(100, percent)
-        return smooth(along / 5) * (1 - smooth((along - end / 2) / (end / 2 + 4)))
+        return (glow ? smooth((along + 9) / 13) : smooth(along / 5)) * (1 - smooth((along - end / 2) / (end / 2 + 4)))
     }
     /// A soft stroke of that width, as strong as it still is that far from its middle.
     private static func stroke(_ away: Double, width: Double, blur: Double) -> Double {
@@ -93,12 +96,11 @@ final class Corner {
         for row in 0..<height {
             for column in 0..<width {
                 let (away, along) = line((Double(column) + 0.5) / 2 / k - behind, (Double(row) + 0.5) / 2 / k)
-                let share = share(along, percent: percent)
-                guard share > 0 else { continue }
+                let glow = share(along, percent: percent), thin = share(along, percent: percent, glow: false)
+                guard glow > 0 else { continue }
                 var out = [0.0, 0, 0, 0]
-                for (c, strength) in [(under, under[3] * stroke(away, width: 13, blur: 3.6)), (tone, 0.62 * stroke(away, width: 11, blur: 3.6)),
-                                      (tone, 0.7 * stroke(away, width: 1.8, blur: 0.35))] {
-                    let a = strength * share
+                for (c, a) in [(under, glow * under[3] * stroke(away, width: 13, blur: 3.6)), (tone, glow * 0.62 * stroke(away, width: 11, blur: 3.6)),
+                                      (tone, thin * 0.7 * stroke(away, width: 1.8, blur: 0.35))] {
                     for i in 0..<3 { out[i] = c[i] * a + out[i] * (1 - a) }
                     out[3] = a + out[3] * (1 - a)
                 }
