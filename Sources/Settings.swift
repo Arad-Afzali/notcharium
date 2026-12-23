@@ -3,6 +3,8 @@ import SwiftUI
 
 /// What can be chosen in the menu and in Settings. macOS keeps it between starts.
 struct Options: Equatable {
+    /// How the AI usage is shown beside the notch: one or the other.
+    enum Style: String, CaseIterable { case rings = "Rings", corner = "Corner glow" }
     enum Strength: String, CaseIterable {
         case soft = "Soft", normal = "Normal", strong = "Strong"
         var factor: Double { self == .soft ? 0.6 : self == .normal ? 1 : 1.4 }
@@ -12,7 +14,9 @@ struct Options: Equatable {
         var seconds: Double { self == .none ? 0.12 : self == .short ? 0.45 : 1 }
     }
 
-    var rings, claudeRing, antigravityRing: Bool
+    var usage, claude, antigravity: Bool, style: Style
+    var rings: Bool { usage && style == .rings }
+    var corner: Bool { usage && style == .corner }
     var glow, cpu, gpu, memory: Bool, strength: Strength
     var panel: Bool, widgets: [String], wait: Wait   // the widgets by their names in the page
 
@@ -23,9 +27,10 @@ struct Options: Equatable {
         // a switch never touched is on. (Registering that as a default would announce a change
         // each time, and the app reads this again at every change.)
         func on(_ key: String) -> Bool { store.object(forKey: key) == nil || store.bool(forKey: key) }
-        rings = on("rings")
-        claudeRing = on("claudeRing")
-        antigravityRing = on("antigravityRing")
+        usage = on("rings")   // the names are from when there were only rings
+        claude = on("claudeRing")
+        antigravity = on("antigravityRing")
+        style = Style(rawValue: store.string(forKey: "style") ?? "") ?? .rings
         glow = on("glow")
         cpu = on("cpu")
         gpu = on("gpu")
@@ -50,9 +55,10 @@ enum Login {
 struct SettingsView: View {
     @State private var login = Login.on
     @State private var blocked = Login.blocked
-    @AppStorage("rings") private var rings = true
-    @AppStorage("claudeRing") private var claudeRing = true
-    @AppStorage("antigravityRing") private var antigravityRing = true
+    @AppStorage("rings") private var usage = true
+    @AppStorage("claudeRing") private var claude = true
+    @AppStorage("antigravityRing") private var antigravity = true
+    @AppStorage("style") private var style = Options.Style.rings
     @AppStorage("glow") private var glow = true
     @AppStorage("cpu") private var cpu = true
     @AppStorage("gpu") private var gpu = true
@@ -86,12 +92,16 @@ struct SettingsView: View {
                         .pickerStyle(.segmented)
                 }.disabled(!glow)
             }
-            Section("Usage rings") {
-                Toggle("Show the rings", isOn: $rings)
+            Section {
+                Toggle("Show the usage", isOn: $usage)
                 Group {
-                    Toggle("Claude, on the left", isOn: $claudeRing)
-                    Toggle("Antigravity, on the right", isOn: $antigravityRing)
-                }.disabled(!rings)
+                    Picker("Shown as", selection: $style) { ForEach(Options.Style.allCases, id: \.self) { Text($0.rawValue) } }
+                        .pickerStyle(.segmented)
+                    Toggle("Claude, on the left", isOn: $claude)
+                    Toggle("Antigravity, on the right", isOn: $antigravity)
+                }.disabled(!usage)
+            } header: { Text("AI usage beside the notch") } footer: {
+                Text(style == .rings ? "The week outside, the 5-hour limit inside." : "The 5-hour limit only.").foregroundStyle(.secondary)
             }
             Section("Widgets when you hover") {
                 Toggle("Open the widgets", isOn: $panel)

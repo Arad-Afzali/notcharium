@@ -80,6 +80,17 @@ final class ClearWindow: NSPanel {
     func show(_ on: Bool) {
         if !on { orderOut(nil) } else if !isVisible { orderFrontRegardless(); FixedLayer.hold(self) }
     }
+    /// Gone while the panel is open; back once the black has shrunk to the notch again.
+    func hide(_ on: Bool) {
+        guard let layer = contentView?.layer, layer.opacity != (on ? 0 : 1) else { return }
+        let fade = CABasicAnimation(keyPath: "opacity")
+        fade.fromValue = on ? layer.presentation()?.opacity ?? 1 : 0
+        fade.duration = on ? 0.08 : 0.2
+        fade.beginTime = on ? 0 : CACurrentMediaTime() + 0.2
+        fade.fillMode = .backwards
+        layer.opacity = on ? 0 : 1
+        layer.add(fade, forKey: "hide")
+    }
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
     // macOS would push the window below the menu bar

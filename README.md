@@ -9,6 +9,10 @@ When the Mac is busy, the colours reach further and turn amber or red:
 
 ![The same menu bar with longer amber and red light](docs/busy.png)
 
+Instead of the rings, a soft glow around the corners of the notch can show the usage:
+
+![The same menu bar with a soft light around the corners of the notch, and no rings](docs/corner.png)
+
 Point at the notch, and it grows into three widgets:
 
 ![The open panel with the Claude, Mac and Antigravity widgets](docs/panel.png)
@@ -21,9 +25,14 @@ The pictures are drawn by the app's own code with sample numbers.
 - **Two rings beside the notch:** Claude's usage on the left, Antigravity's on the
   right. The outer line is the week, the inner line the 5-hour session. The rings
   turn grey when no new numbers arrive.
+- **Or a corner glow instead of the rings:** only the 5-hour session, as a soft light
+  around the corner of the notch. As more is used, it goes from the bottom of the notch up
+  its side and out along the top of the screen. The colours are the widget's: green, amber
+  when you use it faster than the time passes, red when it is all used. It gets faint when
+  no new numbers arrive.
 - **Three widgets when you hover:** point at the notch or a ring and the notch grows
   into a panel with Agent Terrarium's large Claude, Mac and Antigravity widgets. It
-  closes when the mouse leaves. The rings hide while it is open.
+  closes when the mouse leaves. The rings or the glow hide while it is open.
 
 All of it stands still, like the notch itself: it looks the same on every desktop and in
 full-screen apps, and does not move while those slide past. The app never takes the
@@ -37,15 +46,15 @@ it runs shows Settings too, for when the menu bar has no room for the icon.
 - Start at login. macOS starts the app from where it is now, so switch this on again after
   moving it.
 - The colour: CPU, GPU and memory one by one, and how strong.
-- The rings: Claude's and Antigravity's one by one.
+- The usage: as rings or as the corner glow, Claude's and Antigravity's one by one.
 - The panel: which of the three widgets, and how soon it opens.
 
 ## Needs
 
 - A MacBook with a notch, and macOS 14 or later.
-- For the rings and the usage widgets: [Agent Terrarium](https://github.com/Arad-Afzali/agent-terrarium)
+- For the rings, the corner glow and the usage widgets: [Agent Terrarium](https://github.com/Arad-Afzali/agent-terrarium)
   running on the same Mac. The colour works without it, and Settings can switch the
-  rings off.
+  usage off.
 
 It fits every MacBook with a notch, 13 to 16 inches, at any resolution: it asks macOS where
 the notch is, and everything follows its size. It is in daily use only on a 14-inch MacBook
@@ -96,6 +105,7 @@ This needs Xcode.
 | `Sources/Screen.swift` | finds the notch; the see-through window and the fixed layer that holds it |
 | `Sources/GlowWindow.swift` | draws the colour, as light, so white menu words stay white |
 | `Sources/RingsWindow.swift` | draws the rings |
+| `Sources/CornerWindow.swift` | draws the corner glow |
 | `Sources/PanelWindow.swift` | the panel that grows out of the notch, and the hovering |
 | `Sources/Icon.swift` | draws the menu bar icon |
 | `icon/build.sh` | draws the app's icon, `Resources/AppIcon.icns` |

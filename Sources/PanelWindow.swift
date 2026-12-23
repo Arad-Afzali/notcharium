@@ -18,7 +18,7 @@ final class Panel: NSObject, WKNavigationDelegate {
     }
     private var size = CGSize.zero
     private static let shade: CGFloat = 44              // room for the shadow
-    let window = ClearWindow(level: 27)
+    let window = ClearWindow(level: 28)
     private let black = CALayer(), cut = CALayer(), page: WKWebView   // cut: the widgets show only on the black
     private let inside = NSView()
     private var notch = CGRect.zero, top = CGRect.zero   // in the window, and on the screen

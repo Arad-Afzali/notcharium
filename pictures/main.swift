@@ -21,6 +21,7 @@ struct Sample {
 }
 let calm = Sample(load: Load(cpu: 34, gpu: 26, memory: 52), claude: (42, 38), antigravity: (18, 27))
 let busy = Sample(load: Load(cpu: 88, gpu: 79, memory: 81, pressure: 1), claude: (81, 64), antigravity: (36, 45), heat: 2, fans: [[3900, 6800], [4100, 6800]], swap: 3.1)
+let fast = Sample(load: calm.load, claude: (81, 64), antigravity: (36, 27))
 
 func screen(_ width: CGFloat, _ height: CGFloat, _ notch: CGFloat, _ depth: CGFloat) -> Top {
     Top(frame: CGRect(x: 0, y: 0, width: width, height: height), bar: depth + 1, notch: (width - notch) / 2...(width + notch) / 2, depth: depth)
@@ -32,7 +33,7 @@ func wait(_ seconds: Double, until done: () -> Bool = { false }) {
 }
 
 /// The top of a screen, at two pixels a point.
-func picture(_ top: Top, _ sample: Sample, open: Bool, high: CGFloat) -> NSBitmapImageRep {
+func picture(_ top: Top, _ sample: Sample, open: Bool, high: CGFloat, style: Options.Style = .rings) -> NSBitmapImageRep {
     let W = Int(top.frame.width) * 2, H = Int(high) * 2
     let c = CGContext(data: nil, width: W, height: H, bitsPerComponent: 8, bytesPerRow: W * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
                       bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)!
@@ -85,14 +86,25 @@ func picture(_ top: Top, _ sample: Sample, open: Bool, high: CGFloat) -> NSBitma
         black(CGRect(x: panel.area.minX, y: high - layout.size.height, width: layout.size.width, height: layout.size.height), 34)
         shot.draw(in: layout.page.offsetBy(dx: panel.area.minX, dy: high - layout.size.height))
     } else {
+        let usage = Terrarium(sample.data, now: now), corner = Corner()
+        if style == .corner {
+            corner.place(top)
+            corner.show(usage, light: false, options: Options())
+            c.saveGState()
+            c.translateBy(x: corner.window.frame.minX, y: corner.window.frame.minY + up)
+            corner.window.contentView!.layer!.render(in: c)
+            c.restoreGState()
+        }
         black(CGRect(x: top.notch.lowerBound, y: high - top.depth, width: top.notch.upperBound - top.notch.lowerBound, height: top.depth), 11 * top.scale)
-        let rings = Rings(), place = top.beside()
-        rings.place(top)
-        rings.show(Terrarium(sample.data, now: now), light: false)
-        c.saveGState()
-        c.translateBy(x: place.minX, y: place.minY + up)
-        rings.window.contentView!.layer!.render(in: c)
-        c.restoreGState()
+        if style == .rings {
+            let rings = Rings(), place = top.beside()
+            rings.place(top)
+            rings.show(usage, light: false)
+            c.saveGState()
+            c.translateBy(x: place.minX, y: place.minY + up)
+            rings.window.contentView!.layer!.render(in: c)
+            c.restoreGState()
+        }
     }
     return NSBitmapImageRep(cgImage: c.makeImage()!)
 }
@@ -105,6 +117,7 @@ func save(_ rep: NSBitmapImageRep, _ name: String) {
 let mine = screen(1512, 982, 185, 32)
 save(picture(mine, calm, open: false, high: 90), "bar")
 save(picture(mine, busy, open: false, high: 90), "busy")
+save(picture(mine, fast, open: false, high: 90, style: .corner), "corner")
 save(picture(mine, calm, open: true, high: 370), "panel")
 
 // every size under each other, for a look (not for the README)

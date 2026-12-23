@@ -26,10 +26,13 @@ struct Usage: Equatable {
         if session == nil && week == nil { return nil }
     }
 
+    /// The widgets' own limits: as below, but red only when all of it is used.
+    func widgetMood(now: Double) -> Mood { mood(now: now, red: 100) }
+
     /// The phone page's colours: red from 95%, amber when more is used than an even pace would.
-    func mood(now: Double) -> Mood {
+    func mood(now: Double, red: Double = 95) -> Mood {
         guard let session else { return .green }
-        if session.percent >= 95 { return .red }
+        if session.percent >= red { return .red }
         guard let resets = session.resets else { return session.percent >= 80 ? .amber : .green }
         let even = min(100, max(0, 100 * (1 - (resets - now) / (5 * 3600))))
         return session.percent > even + 5 ? .amber : .green

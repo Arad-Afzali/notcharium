@@ -24,6 +24,11 @@ func mood(_ percent: Double, _ resets: String = "1009000") -> Mood? {
 check("green up to 5 over the pace", mood(55) == .green)
 check("amber above that", mood(56) == .amber)
 check("red from 95", mood(95) == .red)
+func widget(_ percent: Double, _ resets: String = "1009000") -> Mood? {
+    saved(#"{"usage": {"five_hour": {"pct": \#(percent), "resets": \#(resets)}}}"#).claude?.widgetMood(now: now)
+}
+check("the corner glow follows the widget: red only at 100", widget(55) == .green && widget(56) == .amber && widget(99) == .amber && widget(100) == .red
+    && widget(79, "null") == .green && widget(80, "null") == .amber)
 check("without a reset time, amber from 80", mood(79, "null") == .green && mood(80, "null") == .amber)
 
 // what the panel's page gets
@@ -42,6 +47,13 @@ let down = (0...100).map { Glow.fade(at: Double($0) / 100) }, steps = zip(down, 
 check("the fade starts full and arrives at nothing", down[0] == 1 && down[100] == 0)
 check("it only gets softer, and slows down evenly, without a kink", steps.allSatisfy { $0 >= 0 } && zip(steps, steps.dropFirst()).allSatisfy { $0 >= $1 && $0 - $1 < 0.001 })
 
+// the corner glow
+let along = stride(from: -5.0, through: 90, by: 0.5)
+check("nothing used, no corner glow", along.allSatisfy { Corner.share($0, percent: 0) == 0 })
+check("more use only makes it longer", zip([1.0, 20, 50, 80], [20.0, 50, 80, 100]).allSatisfy { less, more in along.allSatisfy { Corner.share($0, percent: less) <= Corner.share($0, percent: more) } })
+check("it goes round the corner without a jump", abs(Corner.line(2, 12.001).along - Corner.line(2, 11.999).along) < 0.01 && abs(Corner.line(11.001, 3).along - Corner.line(10.999, 3).along) < 0.01)
+check("it is gone at the edges of its window", Corner.share(Corner.line(Corner.reach, 3).along, percent: 100) == 0 && Corner.share(Corner.line(2, 38).along, percent: 100) == 0)
+
 // a glide costs as many pictures as it needs
 func look(_ cpu: Double) -> Glow.Look { Glow.Look(Load(cpu: cpu, gpu: 10, memory: 50)) }
 check("a small change takes few pictures, a big one or a new colour all", look(20).frames(to: look(22)) == 10 && look(20).frames(to: look(60)) == 33
@@ -51,7 +63,7 @@ check("a small change takes few pictures, a big one or a new colour all", look(2
 let name = "terrarium-notch-tests", store = UserDefaults(suiteName: name)!
 store.removePersistentDomain(forName: name)
 let first = Options(store)
-check("at first everything is on, at normal strength", first.rings && first.claudeRing && first.antigravityRing && first.glow && first.cpu
+check("at first everything is on, at normal strength", first.rings && first.claude && first.antigravity && first.glow && first.cpu
     && first.gpu && first.memory && first.panel && first.widgets == ["claude", "mac", "antigravity"] && first.strength == .normal && first.wait == .none)
 var announced = 0
 let ear = NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: nil) { _ in announced += 1 }
@@ -66,6 +78,12 @@ for key in Options.switches {
 store.set("Strong", forKey: "strength")
 store.set("After a second", forKey: "wait")
 check("strength and wait are kept", Options(store).strength == .strong && Options(store).wait == .long)
+check("the rings are shown until something else is chosen", first.rings && !first.corner)
+store.set("Corner glow", forKey: "style")
+check("the corner glow takes the rings' place, never both", Options(store).corner && !Options(store).rings)
+store.set(false, forKey: "rings")
+check("switched off, neither is shown", !Options(store).corner && !Options(store).rings)
+store.removeObject(forKey: "rings")
 store.set("nonsense", forKey: "strength")
 check("an unknown strength is the normal one", Options(store).strength == .normal)
 store.removePersistentDomain(forName: name)

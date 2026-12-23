@@ -45,7 +45,7 @@ final class Ring: CALayer {
 
 /// Claude's ring on the notch's left and Antigravity's on its right, above the menu bar.
 final class Rings {
-    let window = ClearWindow(level: 28)
+    let window = ClearWindow(level: 29)
     private let claude = Ring(), antigravity = Ring()
     private var drawn: [AnyHashable] = []
 
@@ -75,18 +75,6 @@ final class Rings {
     func choose(claude: Bool, antigravity: Bool) {
         self.claude.isHidden = !claude
         self.antigravity.isHidden = !antigravity
-    }
-
-    /// Gone while the panel is open; back once the black has shrunk to the notch again.
-    func hide(_ on: Bool) {
-        guard let layer = window.contentView?.layer, layer.opacity != (on ? 0 : 1) else { return }
-        let fade = CABasicAnimation(keyPath: "opacity")
-        fade.fromValue = on ? layer.presentation()?.opacity ?? 1 : 0
-        fade.duration = on ? 0.08 : 0.2
-        fade.beginTime = on ? 0 : CACurrentMediaTime() + 0.2
-        fade.fillMode = .backwards
-        layer.opacity = on ? 0 : 1
-        layer.add(fade, forKey: "hide")
     }
 
     func show(_ t: Terrarium, light: Bool) {

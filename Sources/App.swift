@@ -1,7 +1,7 @@
 import AppKit
 
 final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
-    private let glow = Glow(), rings = Rings(), panel = Panel(), meter = Meter(), settings = SettingsWindow()
+    private let glow = Glow(), corner = Corner(), rings = Rings(), panel = Panel(), meter = Meter(), settings = SettingsWindow()
     private lazy var hover = Hover(zone: { [unowned self] in zone }, touch: { [unowned self] in panel.touch($0) },
                                    turn: { [unowned self] in turn($0) })
     private var item: NSStatusItem!, look: NSKeyValueObservation?, timer: Timer?
@@ -39,7 +39,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func woke() { awake = true; place(); tick() }
     /// Every two seconds, but not with the display off, the lid closed or both switched off.
     @objc private func tick() {
-        guard awake, glow.window.isVisible || rings.window.isVisible || panel.isOpen else { return }
+        guard awake, glow.window.isVisible || corner.window.isVisible || rings.window.isVisible || panel.isOpen else { return }
         if let new = meter.read() {
             measured = true
             if new.differs(from: load) {
@@ -48,24 +48,27 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
         }
         usage = Terrarium.read()
+        corner.show(usage, light: light, options: options)
         rings.show(usage, light: light)
         if panel.isOpen { panel.update(widgets) }
     }
 
     @objc private func place() {
         top = Top.find()
-        if let top { glow.place(top); rings.place(top); panel.place(top, widgets: options.widgets.count) }
+        if let top { glow.place(top); corner.place(top); rings.place(top); panel.place(top, widgets: options.widgets.count) }
         show()
     }
 
     private func show() {
         glow.window.show(top != nil && options.glow)
+        corner.window.show(top != nil && options.corner)
         rings.window.show(top != nil && options.rings)
         glow.light = light
         glow.options = options
         glow.draw()
-        rings.choose(claude: options.claudeRing, antigravity: options.antigravityRing)
+        rings.choose(claude: options.claude, antigravity: options.antigravity)
         rings.show(usage, light: light)
+        corner.show(usage, light: light, options: options)
         hover.wait = options.wait.seconds
         hover.on = top != nil && options.panel && !options.widgets.isEmpty
     }
@@ -74,7 +77,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// The notch with its rings; once open, the whole panel.
     private var zone: CGRect {
         if panel.isOpen { return panel.area }
-        guard var zone = top?.beside(left: options.rings && options.claudeRing, right: options.rings && options.antigravityRing) else { return .zero }
+        guard var zone = top?.beside(left: options.rings && options.claude, right: options.rings && options.antigravity) else { return .zero }
         zone.size.height += 2   // the very top edge counts too
         return zone
     }
@@ -82,7 +85,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         Terrarium.readPanel(measured ? load : nil).merging(["show": options.widgets]) { $1 }
     }
     private func turn(_ open: Bool) {
-        rings.hide(open)   // the widgets say the same, larger
+        rings.window.hide(open)   // the widgets say the same, larger
+        corner.window.hide(open)
         open ? panel.open(widgets) : panel.close()
         if open { tick() }
     }
@@ -96,7 +100,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             row.state = on ? .on : .off
             row.target = self
         }
-        add("Rings", #selector(flip), options.rings, key: "rings")
+        for style in Options.Style.allCases { add(style.rawValue, #selector(choose), options.usage && options.style == style, key: style.rawValue) }
+        menu.addItem(.separator())
         add("Colour", #selector(flip), options.glow, key: "glow")
         add("Widgets when you hover", #selector(flip), options.panel, key: "panel")
         menu.addItem(.separator())
@@ -107,6 +112,11 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     @objc private func flip(_ row: NSMenuItem) {
         UserDefaults.standard.set(row.state == .off, forKey: row.representedObject as! String)
+    }
+    /// Rings or corner glow; choosing the one that is on switches it off.
+    @objc private func choose(_ row: NSMenuItem) {
+        UserDefaults.standard.set(row.representedObject, forKey: "style")
+        UserDefaults.standard.set(row.state == .off, forKey: "rings")
     }
     @objc private func flipLogin(_ row: NSMenuItem) {
         Login.set(row.state == .off)
@@ -134,16 +144,18 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func test() {
         guard let top else { print("no notch found"); return NSApp.terminate(nil) }
         print("screen \(Int(top.frame.width)) wide, menu bar \(top.bar) high, notch \(top.notch), menu bar is \(light ? "light" : "dark")")
-        let mine = [glow.window.windowNumber, rings.window.windowNumber]
+        let beside = options.rings ? rings.window : corner.window
+        print("beside the notch: \(options.usage ? options.style.rawValue : "nothing"), only that \(rings.window.isVisible == options.rings && corner.window.isVisible == options.corner)")
+        let mine = [glow.window.windowNumber, corner.window.windowNumber, rings.window.windowNumber]
         let taken = stride(from: top.frame.minX + 20, to: top.frame.maxX, by: 40).filter {
             mine.contains(NSWindow.windowNumber(at: CGPoint(x: $0, y: top.frame.maxY - 15), belowWindowWithWindowNumber: 0))
         }
         print("clicks this app would take along the menu bar: \(taken.count) of \(Int(top.frame.width) / 40)")
         print("takes the keyboard: \(NSApp.isActive || rings.window.isKeyWindow)")
         // a window in the fixed layer belongs to no desktop
-        let windows = [glow.window, rings.window]
+        let windows = [glow.window] + (options.usage ? [beside] : [])
         func held() -> Bool { windows.allSatisfy { $0.isVisible && !$0.isOnActiveSpace } }
-        print("fixed layer works \(FixedLayer.works), rings and glow in it \(held())", terminator: "")
+        print("fixed layer works \(FixedLayer.works), they are in it \(held())", terminator: "")
         windows.forEach { $0.show(false) }
         show()
         print(", and after switching off and on \(held())")
