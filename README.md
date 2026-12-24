@@ -52,8 +52,8 @@ Settings too, and so does opening the app again while it runs.
 - Start at login. macOS starts the app from where it is now, so switch this on again after
   moving it.
 - The icon: it can be hidden, for a cleaner menu bar.
-- The colour: CPU, GPU and memory one by one, and how strong.
-- The fans: the waves on or off, and a button to try them while the fans are off.
+- The colour: CPU, GPU and memory one by one, and how strong. The strength counts for the fans' waves too.
+- The fans: the waves on or off, four sizes, and a button to try them while the fans are off.
 - The usage: as rings or as the corner glow, Claude's and Antigravity's one by one.
 - The panel: which of the three widgets, and how soon it opens.
 

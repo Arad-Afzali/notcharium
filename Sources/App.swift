@@ -59,7 +59,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// The ripples follow the fans, or for a few seconds the button in Settings.
     private func turnFans() {
         guard ripples.window.isVisible else { return }
-        ripples.show(CACurrentMediaTime() < trying ? [0.6, 0.6] : fans.read(), light: light)
+        ripples.show(CACurrentMediaTime() < trying ? [0.6, 0.6] : fans.read(), light: light, strength: options.strength)
     }
     @objc private func tryFans() {
         trying = CACurrentMediaTime() + 12
@@ -68,7 +68,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func place() {
         top = Top.find()
-        if let top { glow.place(top); ripples.place(top); corner.place(top); rings.place(top); panel.place(top, widgets: options.widgets.count) }
+        if let top { glow.place(top); ripples.place(top, options.waves); corner.place(top); rings.place(top); panel.place(top, widgets: options.widgets.count) }
         show()
     }
 
@@ -217,9 +217,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             panel.touch(false)   // as when the mouse leaves; macOS needs a moment to notice
             panel.words { [self] in
                 print("panel shows: " + $0)
-                print("the gear answers a click: \(pressed)")
-                panel.gear.press = press
                 DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [self] in
+                    print("the gear answers a click: \(pressed)")   // macOS brings the click a moment later
+                    panel.gear.press = press
                     print("clicks on the open panel stay on it \(on), beside it they pass \(!hit(-20, 200))")
                     turn(false)
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [self] in

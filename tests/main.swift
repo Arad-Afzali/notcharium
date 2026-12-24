@@ -75,6 +75,13 @@ ripples.show([0, 0], light: false)
 RunLoop.main.run(until: Date() + 1.6)
 check("and nothing is left moving once it stops", !ripples.moving)
 
+check("the strength counts for the waves too, and stays within what can be drawn", Ripples.opacity(.soft, light: false) < Ripples.opacity(.normal, light: false)
+    && Ripples.opacity(.normal, light: false) < Ripples.opacity(.strong, light: false) && Ripples.opacity(.strong, light: true) <= 1)
+ripples.show([0.4, 0.4], light: false, strength: .soft)
+let soft = ripples.window.contentView!.layer!.sublayers![0].opacity
+ripples.show([0.4, 0.4], light: false, strength: .strong)
+check("a new strength is seen at once, while they move", ripples.window.contentView!.layer!.sublayers![0].opacity > soft)
+
 // a glide costs as many pictures as it needs
 func look(_ cpu: Double) -> Glow.Look { Glow.Look(Load(cpu: cpu, gpu: 10, memory: 50)) }
 check("a small change takes few pictures, a big one or a new colour all", look(20).frames(to: look(22)) == 10 && look(20).frames(to: look(60)) == 33
@@ -98,6 +105,8 @@ for key in Options.switches {
 }
 store.set("Strong", forKey: "strength")
 store.set("After a second", forKey: "wait")
+store.set("Huge", forKey: "waves")
+check("the waves' size is kept, and is medium at first", Options(store).waves == .huge && first.waves == .medium)
 check("strength and wait are kept", Options(store).strength == .strong && Options(store).wait == .long)
 check("the rings are shown until something else is chosen", first.rings && !first.corner)
 store.set("Corner glow", forKey: "style")
@@ -130,10 +139,13 @@ for (name, top) in macs {
     let rings = top.beside(), ring = 28 * top.scale
     check("\(name): the rings fit beside the notch and in the menu bar", ring <= top.depth && rings.minY >= top.frame.maxY - top.bar
         && abs(rings.midX - top.frame.midX) < 1)
-    let point = Ripples.points(top), far = Ripples.wide * top.scale
-    let cut = parts.map { u in Ripples.disc(top.bar / (Ripples.high * top.scale * Ripples.wave(at: u).size)) * Ripples.wave(at: u).strength * Double(Ripples.strength) }.max()!
-    check("\(name): the fans' waves dissolve inside the menu bar, clear of the notch", cut < 0.02 && point[0] - far > 0
-        && point[0] + far < top.notch.lowerBound && point[1] - far > top.notch.upperBound)
+    let point = Ripples.points(top)
+    for size in Options.Waves.allCases {
+        let far = size.wide * top.scale
+        let cut = parts.map { u in Ripples.disc(top.bar / (size.high * top.scale * Ripples.wave(at: u).size)) * Ripples.wave(at: u).strength * Double(Ripples.opacity(.strong, light: false)) }.max()!
+        check("\(name): the fans' waves, \(size.rawValue), dissolve inside the menu bar, clear of the notch", (size.fades || cut < 0.025) && point[0] - far > 0
+            && point[0] + far < top.notch.lowerBound && point[1] - far > top.notch.upperBound)
+    }
     for widgets in 1...3 {
         let panel = Panel.Layout(top, widgets: widgets)
         check("\(name): the panel with \(widgets) fits, below the notch", panel.size.width <= top.frame.width - 20 && panel.size.height < top.frame.height / 2

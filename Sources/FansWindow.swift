@@ -57,13 +57,12 @@ final class Fans {
 final class Ripples {
     let window = ClearWindow(level: 26)
     private let sides = [CALayer(), CALayer()]
-    private var top: Top?, light: Bool?, still = false, speeds = [0.0, 0.0]
+    private var top: Top?, size = Options.Waves.medium, light: Bool?, still = false, speeds = [0.0, 0.0], opacity: Float = 0
 
-    // how far a wave goes, where the notch is 38 high; it has dissolved before it reaches the bar's lower end
-    static let wide = 104.0, high = 50.0
     static let aside = 28.0                 // the point's place, from where CPU or GPU ends towards the notch
     private static let waves = 3
-    static let strength: Float = 0.42
+    /// How strong the waves are at most; on a light bar they need more to be seen.
+    static func opacity(_ strength: Options.Strength, light: Bool) -> Float { Float(0.42 * strength.factor * (light ? 1.35 : 1)) }
 
     init() {
         let view = NSView()
@@ -79,15 +78,15 @@ final class Ripples {
         return [x, top.frame.width - x]
     }
 
-    func place(_ top: Top) {
-        guard top != self.top else { return }
-        self.top = top
+    func place(_ top: Top, _ size: Options.Waves = .medium) {
+        guard top != self.top || size != self.size else { return }
+        (self.top, self.size) = (top, size)
         window.setFrame(CGRect(x: top.frame.minX, y: top.frame.maxY - top.bar, width: top.frame.width, height: top.bar), display: true)
         light = nil
     }
 
     /// `new` is how fast each fan turns, 0 to 1. A Mac with one fan shows it on the left.
-    func show(_ new: [Double], light: Bool) {
+    func show(_ new: [Double], light: Bool, strength: Options.Strength = .normal) {
         guard let top else { return }
         // standing still where the user asked for less motion, or macOS is saving the battery
         let still = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion || ProcessInfo.processInfo.isLowPowerModeEnabled
@@ -96,8 +95,11 @@ final class Ripples {
             speeds = [0, 0]
             for (side, x) in zip(sides, Ripples.points(top)) { fill(side, x, top) }
         }
+        let full = Ripples.opacity(strength, light: light), restrength = full != opacity
+        opacity = full
         for (i, side) in sides.enumerated() {
             let speed = i < new.count ? new[i] : 0, old = speeds[i]
+            if restrength && speed > 0 && old > 0 { side.opacity = full }
             guard (speed > 0) != (old > 0) || abs(speed - old) >= 0.03 else { continue }
             speeds[i] = speed
             if speed > 0 {
@@ -112,7 +114,7 @@ final class Ripples {
                 guard let self, self.speeds[i] == 0 else { return }
                 side.sublayers?.forEach { $0.removeAllAnimations() }
             }
-            side.opacity = speed > 0 ? Ripples.strength * (light ? 1.35 : 1) : 0
+            side.opacity = speed > 0 ? full : 0
             CATransaction.commit()
         }
     }
@@ -131,13 +133,23 @@ final class Ripples {
         CATransaction.setDisableActions(true)
         side.sublayers?.forEach { $0.removeFromSuperlayer() }
         side.opacity = 0
-        side.frame = CGRect(origin: .zero, size: window.frame.size)
-        let color = Tone.color(light == true ? 0x3a82cc : 0x74c0ff), size = CGSize(width: 2 * Ripples.wide * top.scale, height: 2 * Ripples.high * top.scale)
+        let far = size.wide * top.scale
+        side.frame = CGRect(x: x - far, y: 0, width: 2 * far, height: top.bar)
+        side.mask = nil
+        if size.fades {
+            let fade = CAGradientLayer()
+            fade.frame = side.bounds
+            (fade.startPoint, fade.endPoint) = (CGPoint(x: 0.5, y: 1), CGPoint(x: 0.5, y: 0))
+            fade.colors = [1, 1, 0.5, 0].map { CGColor(gray: 0, alpha: $0) }
+            fade.locations = [0, 0.4, 0.72, 1]
+            side.mask = fade
+        }
+        let color = Tone.color(light == true ? 0x3a82cc : 0x74c0ff), whole = CGSize(width: 2 * far, height: 2 * size.high * top.scale)
         func add(_ picture: CGImage?, _ part: Double, _ opacity: Double) {
             let layer = CALayer()
             layer.contents = picture
-            layer.bounds = CGRect(origin: .zero, size: size)
-            layer.position = CGPoint(x: x, y: top.bar)   // the very top; the upper half is off the screen
+            layer.bounds = CGRect(origin: .zero, size: whole)
+            layer.position = CGPoint(x: far, y: top.bar)   // the very top; the upper half is off the screen
             layer.setAffineTransform(CGAffineTransform(scaleX: part, y: part))
             layer.opacity = Float(opacity)
             side.addSublayer(layer)
@@ -209,13 +221,13 @@ final class Ripples {
     }
 
     /// For the pictures: the waves as they are at one moment.
-    func still(_ moment: Double, light: Bool) -> CALayer {
-        show([1, 1], light: light)
+    func still(_ moment: Double, light: Bool, strength: Options.Strength = .normal) -> CALayer {
+        show([1, 1], light: light, strength: strength)
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         for side in sides {
             side.removeAllAnimations()
-            side.opacity = Ripples.strength * (light ? 1.35 : 1)
+            side.opacity = opacity
             for (i, layer) in side.sublayers!.dropFirst().enumerated() {
                 let (part, strength) = Ripples.wave(at: (moment + Double(i) / Double(Ripples.waves)).truncatingRemainder(dividingBy: 1))
                 layer.removeAllAnimations()
