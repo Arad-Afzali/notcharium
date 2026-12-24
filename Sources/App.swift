@@ -112,9 +112,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         Terrarium.readPanel(measured ? load : nil).merging(["show": options.widgets]) { $1 }
     }
     private func turn(_ open: Bool) {
+        // the colours, the waves and the warmth stay, behind the panel
         rings.window.hide(open)   // the widgets say the same, larger
         corner.window.hide(open)
-        ripples.window.hide(open)   // the panel would cut them in half
         open ? panel.open(widgets) : panel.close()
         if open { tick() }
     }

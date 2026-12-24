@@ -70,7 +70,7 @@ ripples.place(Top(frame: CGRect(x: 0, y: 0, width: 1800, height: 1169), bar: 39,
 ripples.show([0, 0], light: false)
 check("nothing moves while the fans are off", !ripples.moving)
 ripples.show([0.4, 0], light: false)
-check("they move while one is on", ripples.moving || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion || ProcessInfo.processInfo.isLowPowerModeEnabled)
+check("they move while one is on", ripples.moving || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
 ripples.show([0, 0], light: false)
 RunLoop.main.run(until: Date() + 1.6)
 check("and nothing is left moving once it stops", !ripples.moving)

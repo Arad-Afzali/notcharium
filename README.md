@@ -29,8 +29,8 @@ The pictures are drawn by the app's own code with sample numbers.
   number: at 50% it reaches halfway. It turns amber, then red, when the Mac is busy.
 - **Soft waves while a fan is on:** pale discs of light spread from one point, like a stone
   dropped in water. The left fan's point is between CPU and memory, the right one's between
-  memory and GPU. A faster fan sends them more quickly. They stand still in Low Power Mode,
-  or when *Reduce motion* is on.
+  memory and GPU. A faster fan sends them more quickly. In Low Power Mode they
+  move with fewer pictures a second, and they stand still when *Reduce motion* is on.
 - **Warm glow when the chip is warm:** the same two points glow, gold at 55 °C and red at
   100 °C. The fans' waves then start in that colour and are ice blue on their way out. The glow
   is there without a fan too, and you choose at which temperature it starts.

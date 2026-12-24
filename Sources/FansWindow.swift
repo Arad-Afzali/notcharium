@@ -81,7 +81,7 @@ final class Fans {
 final class Ripples {
     let window = ClearWindow(level: 26)
     private let sides = [Side(), Side()]
-    private var top: Top?, size = Options.Waves.medium, light: Bool?, still = false, speeds = [0.0, 0.0]
+    private var top: Top?, size = Options.Waves.medium, light: Bool?, still = false, saving = false, speeds = [0.0, 0.0]
     private var strength = Options.Strength.normal, heat = 0.0, from = Options.From.warm
 
     private static let waves = 3
@@ -127,8 +127,8 @@ final class Ripples {
     /// `heat` is the chip's temperature in degrees, if it is to be seen, and `from` where that begins.
     func show(_ new: [Double], heat: Double? = nil, from: Options.From = .warm, light: Bool, strength: Options.Strength = .normal) {
         guard let top else { return }
-        // standing still where the user asked for less motion, or macOS is saving the battery
-        let still = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion || ProcessInfo.processInfo.isLowPowerModeEnabled
+        // standing still where the user asked for less motion; in Low Power Mode they go on, with fewer pictures
+        let still = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion, saving = ProcessInfo.processInfo.isLowPowerModeEnabled
         let anew = light != self.light || still != self.still
         if anew {
             (self.light, self.still) = (light, still)
@@ -137,8 +137,8 @@ final class Ripples {
         }
         // a degree up or down is not worth new pictures
         let degrees = heat ?? 0, felt = abs(degrees - self.heat) >= 1.5 || (degrees == 0) != (self.heat == 0)
-        if anew || felt || strength != self.strength || from != self.from {
-            (self.strength, self.from) = (strength, from)
+        if anew || felt || strength != self.strength || from != self.from || saving != self.saving {
+            (self.strength, self.from, self.saving) = (strength, from, saving)
             if anew || felt { self.heat = degrees }
             sides.forEach { tune($0, slowly: !anew) }
         }
@@ -279,7 +279,8 @@ final class Ripples {
                 both.repeatCount = .infinity
                 both.isRemovedOnCompletion = false
                 // so slow and soft a movement needs no more pictures than this
-                for animation in [size, strength, both] { animation.preferredFrameRateRange = CAFrameRateRange(minimum: 15, maximum: 30, preferred: 30) }
+                let most: Float = saving ? 15 : 30
+                for animation in [size, strength, both] { animation.preferredFrameRateRange = CAFrameRateRange(minimum: most / 2, maximum: most, preferred: most) }
                 size.duration = both.duration
                 strength.duration = both.duration
                 layer.add(both, forKey: "wave")
