@@ -75,12 +75,41 @@ ripples.show([0, 0], light: false)
 RunLoop.main.run(until: Date() + 1.6)
 check("and nothing is left moving once it stops", !ripples.moving)
 
-check("the strength counts for the waves too, and stays within what can be drawn", Ripples.opacity(.soft, light: false) < Ripples.opacity(.normal, light: false)
-    && Ripples.opacity(.normal, light: false) < Ripples.opacity(.strong, light: false) && Ripples.opacity(.strong, light: true) <= 1)
-ripples.show([0.4, 0.4], light: false, strength: .soft)
-let soft = ripples.window.contentView!.layer!.sublayers![0].opacity
-ripples.show([0.4, 0.4], light: false, strength: .strong)
-check("a new strength is seen at once, while they move", ripples.window.contentView!.layer!.sublayers![0].opacity > soft)
+func strong(_ s: Options.Strength) -> Double { Ripples.opacity(at: 0.3, heat: 0, s, light: false).cold }
+check("the strength counts for the waves too, and stays within what can be drawn", strong(.soft) < strong(.normal) && strong(.normal) < strong(.strong)
+    && parts.allSatisfy { u in [0.0, 60, 100].allSatisfy { Ripples.opacity(at: u, heat: $0, .strong, light: true).cold <= 1 && Ripples.opacity(at: u, heat: $0, .strong, light: true).warm <= 1 } })
+ripples.show([0, 0], heat: 80, light: false, strength: .soft)
+let soft = ripples.glowing
+ripples.show([0, 0], heat: 80, light: false, strength: .strong)
+check("a new strength is seen at once", ripples.glowing > soft && soft > 0)
+
+// the warmth
+check("a temperature is the hotter part's average, without sensors that sleep", Fans.temperature([("Tp01", 60), ("Tp02", 70), ("Tp03", 5), ("Tg01", 90), ("Tg02", 80), ("Te01", 0)]) == 85
+    && Fans.temperature([("Tp01", 3)]) == nil && Fans.temperature([]) == nil && Fans.number(type: "ui32", [0, 0, 9, 125]) == 2429)
+check("a cool chip shows nothing, a warmer one always more", Ripples.glow(heat: 0, .normal, light: false) == 0 && Ripples.glow(heat: 55, .strong, light: true) == 0
+    && stride(from: 56.0, to: 100, by: 1).allSatisfy { Ripples.glow(heat: $0, .normal, light: false) < Ripples.glow(heat: $0 + 1, .normal, light: false) }
+    && parts.allSatisfy { Ripples.opacity(at: $0, heat: 50, .normal, light: false).warm == 0 })
+check("it begins where it was chosen to, and the waves with it", Options.From.allCases.allSatisfy { from in
+    Ripples.glow(heat: from.degrees, from: from, .strong, light: true) == 0 && Ripples.glow(heat: from.degrees + 2, from: from, .normal, light: false) > 0
+        && parts.allSatisfy { Ripples.opacity(at: $0, heat: from.degrees, from: from, .normal, light: false).warm == 0 }
+        && Ripples.glow(heat: 95, from: from, .normal, light: false) == Ripples.glow(heat: 95, .normal, light: false)
+        && from.rawValue == "\(Int(from.degrees)) °C" })
+ripples.show([0, 0], heat: 70, from: .warm, light: false)
+let early = ripples.glowing
+ripples.show([0, 0], heat: 70, from: .hot, light: false)
+check("choosing another beginning is seen at once", early > 0 && ripples.glowing == 0)
+check("the waves leave warm and arrive ice blue", [60.0, 75, 90, 105].allSatisfy { heat in
+    let early = Ripples.opacity(at: 0.06, heat: heat, .normal, light: false), late = Ripples.opacity(at: 0.8, heat: heat, .normal, light: false)
+    return early.warm > early.cold && late.warm < 0.15 * late.cold + 0.001 })
+check("the colour goes from gold to red", Ripples.tone(55, light: false)[1] > Ripples.tone(75, light: false)[1] && Ripples.tone(75, light: false)[1] > Ripples.tone(100, light: false)[1]
+    && Ripples.tone(20, light: false) == Ripples.tone(55, light: false) && Ripples.tone(130, light: false).allSatisfy { $0 >= 0 && $0 <= 1 })
+check("its picture has no edge", Ripples.warm(1) == 0 && zip(parts, parts.dropFirst()).allSatisfy { abs(Ripples.warm($0) - Ripples.warm($1)) < 0.03 })
+check("warmth alone moves nothing", !ripples.moving)
+ripples.show([0.4, 0.4], heat: 90, light: false)
+check("the glow and all waves have one and the same middle", ripples.middles == [[440], [1360]])
+ripples.show([0.4, 0.4], light: false)
+check("without the temperature the glow is gone", ripples.glowing == 0)
+ripples.show([0, 0], light: false)
 
 // a glide costs as many pictures as it needs
 func look(_ cpu: Double) -> Glow.Look { Glow.Look(Load(cpu: cpu, gpu: 10, memory: 50)) }
@@ -106,6 +135,8 @@ for key in Options.switches {
 store.set("Strong", forKey: "strength")
 store.set("After a second", forKey: "wait")
 store.set("Huge", forKey: "waves")
+store.set("75 °C", forKey: "from")
+check("where the glow begins is kept, and is 55 degrees at first", Options(store).from == .hot && first.from == .warm)
 check("the waves' size is kept, and is medium at first", Options(store).waves == .huge && first.waves == .medium)
 check("strength and wait are kept", Options(store).strength == .strong && Options(store).wait == .long)
 check("the rings are shown until something else is chosen", first.rings && !first.corner)
@@ -140,9 +171,16 @@ for (name, top) in macs {
     check("\(name): the rings fit beside the notch and in the menu bar", ring <= top.depth && rings.minY >= top.frame.maxY - top.bar
         && abs(rings.midX - top.frame.midX) < 1)
     let point = Ripples.points(top)
+    // where the eye still sees each light when it is full, a fifth being about the least; the colours
+    // move that middle by another two or three points, since red looks darker than blue
+    let quarter = top.frame.width / 4, room = top.notch.lowerBound - quarter
+    let seen = CGFloat((0...1000).map { Double($0) / 1000 }.last { Glow.strength(at: $0, percent: 100) > 0.2 }!)
+    let middle = (quarter * seen + top.notch.lowerBound - room * seen) / 2
+    check("\(name): the points are in the middle of the gap one sees, the same on both sides", abs(point[0] - middle) < 4
+        && point[0] + point[1] == top.frame.width)
     for size in Options.Waves.allCases {
         let far = size.wide * top.scale
-        let cut = parts.map { u in Ripples.disc(top.bar / (size.high * top.scale * Ripples.wave(at: u).size)) * Ripples.wave(at: u).strength * Double(Ripples.opacity(.strong, light: false)) }.max()!
+        let cut = parts.map { u in Ripples.disc(top.bar / (size.high * top.scale * Ripples.wave(at: u).size)) * Ripples.wave(at: u).strength * 0.6 }.max()!
         check("\(name): the fans' waves, \(size.rawValue), dissolve inside the menu bar, clear of the notch", (size.fades || cut < 0.025) && point[0] - far > 0
             && point[0] + far < top.notch.lowerBound && point[1] - far > top.notch.upperBound)
     }

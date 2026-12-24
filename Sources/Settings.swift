@@ -17,6 +17,11 @@ struct Options: Equatable {
         var high: Double { self == .small ? 37 : self == .medium ? 50 : self == .large ? 74 : 104 }
         var fades: Bool { self == .large || self == .huge }
     }
+    /// From which temperature the warm glow is there. Its colours stay the same: gold is always 55 degrees, red 100.
+    enum From: String, CaseIterable {
+        case warm = "55 °C", warmer = "65 °C", hot = "75 °C", hotter = "85 °C"
+        var degrees: Double { self == .warm ? 55 : self == .warmer ? 65 : self == .hot ? 75 : 85 }
+    }
     enum Wait: String, CaseIterable {
         case none = "Right away", short = "After a moment", long = "After a second"
         var seconds: Double { self == .none ? 0.12 : self == .short ? 0.45 : 1 }
@@ -27,18 +32,18 @@ struct Options: Equatable {
     var rings: Bool { usage && style == .rings }
     var corner: Bool { usage && style == .corner }
     var glow, cpu, gpu, memory: Bool, strength: Strength
-    var fans: Bool, waves: Waves
+    var fans, heat: Bool, from: From, waves: Waves
     var panel: Bool, widgets: [String], wait: Wait   // the widgets by their names in the page
 
     /// Up to 0.2 the app had another name inside, and macOS kept the choices under that.
     static func bring(from old: String = "com.agentterrarium.notch", to store: UserDefaults = .standard) {
         let kept = store.persistentDomain(forName: old) ?? [:]
-        for key in switches + ["style", "strength", "waves", "wait"] where store.object(forKey: key) == nil {
+        for key in switches + ["style", "strength", "from", "waves", "wait"] where store.object(forKey: key) == nil {
             if let value = kept[key] { store.set(value, forKey: key) }
         }
     }
 
-    static let switches = ["icon", "rings", "claudeRing", "antigravityRing", "glow", "cpu", "gpu", "memory", "fans",
+    static let switches = ["icon", "rings", "claudeRing", "antigravityRing", "glow", "cpu", "gpu", "memory", "fans", "heat",
                            "panel", "claudeWidget", "macWidget", "antigravityWidget"]
 
     init(_ store: UserDefaults = .standard) {
@@ -55,6 +60,8 @@ struct Options: Equatable {
         gpu = on("gpu")
         memory = on("memory")
         fans = on("fans")
+        heat = on("heat")
+        from = From(rawValue: store.string(forKey: "from") ?? "") ?? .warm
         waves = Waves(rawValue: store.string(forKey: "waves") ?? "") ?? .medium
         strength = Strength(rawValue: store.string(forKey: "strength") ?? "") ?? .normal
         panel = on("panel")
@@ -77,7 +84,7 @@ enum Login {
 
 struct SettingsView: View {
     static let tryFans = Notification.Name("tryFans")
-    private static let hasFans = Fans().count > 0
+    private static let controller = Fans(), hasFans = controller.count > 0, canFeel = controller.canFeel
     @State private var login = Login.on
     @State private var blocked = Login.blocked
     @State private var refused = false
@@ -91,6 +98,8 @@ struct SettingsView: View {
     @AppStorage("gpu") private var gpu = true
     @AppStorage("memory") private var memory = true
     @AppStorage("fans") private var fans = true
+    @AppStorage("heat") private var heat = true
+    @AppStorage("from") private var from = Options.From.warm
     @AppStorage("waves") private var waves = Options.Waves.medium
     @AppStorage("strength") private var strength = Options.Strength.normal
     @AppStorage("panel") private var panel = true
@@ -129,21 +138,24 @@ struct SettingsView: View {
                 }.disabled(!glow)
                 Picker("Strength", selection: $strength) { ForEach(Options.Strength.allCases, id: \.self) { Text($0.rawValue) } }
                     .pickerStyle(.segmented)
-                    .disabled(!glow && !(fans && SettingsView.hasFans))
+                    .disabled(!glow && !seen)
             } header: { Text("Colour along the menu bar") } footer: {
-                if SettingsView.hasFans { Text("The strength counts for the fans' waves too.").foregroundStyle(.secondary) }
+                if SettingsView.hasFans || SettingsView.canFeel { Text("The strength counts for the fans and the warmth too.").foregroundStyle(.secondary) }
             }
             Section {
-                HStack {
-                    Toggle("Soft waves while a fan is on", isOn: $fans)
-                    Button("Try it", action: tryIt).disabled(!fans)
-                }.disabled(!SettingsView.hasFans)
+                Toggle("Soft waves while a fan is on", isOn: $fans).disabled(!SettingsView.hasFans)
+                Toggle("Warm glow when the chip is warm", isOn: $heat).disabled(!SettingsView.canFeel)
+                Picker("Glow from", selection: $from) { ForEach(Options.From.allCases, id: \.self) { Text($0.rawValue) } }
+                    .pickerStyle(.segmented)
+                    .disabled(!heat || !SettingsView.canFeel)
                 Picker("Size", selection: $waves) { ForEach(Options.Waves.allCases, id: \.self) { Text($0.rawValue) } }
                     .pickerStyle(.segmented)
-                    .disabled(!fans || !SettingsView.hasFans)
-                    .onChange(of: waves) { tryIt() }   // so the new size can be seen while the fans are off
-            } header: { Text("Fans") } footer: {
-                Text(SettingsView.hasFans ? "A faster fan sends them more quickly." : "This Mac has no fans.").foregroundStyle(.secondary)
+                    .disabled(!seen)
+                    .onChange(of: waves) { tryIt() }   // so the new size can be seen while the Mac is cool
+                HStack { Spacer(); Button("Try it", action: tryIt).disabled(!seen) }
+            } header: { Text("Fans and temperature") } footer: {
+                Text(SettingsView.hasFans ? "Gold is 55 °C, red is 100 °C. A faster fan sends more waves, and they carry the warmth away."
+                                          : "This Mac has no fans. Gold is 55 °C, red is 100 °C.").foregroundStyle(.secondary)
             }
             Section {
                 Toggle("Show the usage", isOn: $usage)
@@ -182,6 +194,8 @@ struct SettingsView: View {
         let high = (NSScreen.main ?? NSScreen.screens.first)?.visibleFrame.height ?? 0
         return high < 1060 ? max(400, high - 60) : nil
     }
+    /// Whether anything is to be seen where the fans are.
+    private var seen: Bool { fans && SettingsView.hasFans || heat && SettingsView.canFeel }
     private func tryIt() { NotificationCenter.default.post(name: SettingsView.tryFans, object: nil) }
     private func look() { login = Login.on; blocked = Login.blocked }
 }

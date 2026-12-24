@@ -9,7 +9,7 @@ app.setActivationPolicy(.prohibited)
 
 let now = Date().timeIntervalSince1970
 struct Sample {
-    var load: Load, claude: (Double, Double), antigravity: (Double, Double), heat = 0, fans = [[0, 6800], [0, 6800]], swap = 0.0
+    var load: Load, claude: (Double, Double), antigravity: (Double, Double), heat = 0, degrees = 45.0, fans = [[0, 6800], [0, 6800]], swap = 0.0
     var state: [String: Any] {
         func usage(_ u: (Double, Double), _ session: Double, _ week: Double) -> [String: Any] {
             ["five_hour": ["pct": u.0, "resets": now + session * 3600], "seven_day": ["pct": u.1, "resets": now + week * 86400], "t": now]
@@ -20,7 +20,7 @@ struct Sample {
     var data: Data { try! JSONSerialization.data(withJSONObject: state) }
 }
 let calm = Sample(load: Load(cpu: 34, gpu: 26, memory: 52), claude: (42, 38), antigravity: (18, 27))
-let busy = Sample(load: Load(cpu: 88, gpu: 79, memory: 81, pressure: 1), claude: (81, 64), antigravity: (36, 45), heat: 2, fans: [[3900, 6800], [4100, 6800]], swap: 3.1)
+let busy = Sample(load: Load(cpu: 88, gpu: 79, memory: 81, pressure: 1), claude: (81, 64), antigravity: (36, 45), heat: 2, degrees: 84, fans: [[3900, 6800], [4100, 6800]], swap: 3.1)
 let fast = Sample(load: calm.load, claude: (81, 64), antigravity: (36, 27))
 
 func screen(_ width: CGFloat, _ height: CGFloat, _ notch: CGFloat, _ depth: CGFloat) -> Top {
@@ -73,7 +73,7 @@ func picture(_ top: Top, _ sample: Sample, open: Bool, high: CGFloat, style: Opt
         c.saveGState()
         c.translateBy(x: 0, y: high - top.bar)
         c.clip(to: CGRect(x: 0, y: 0, width: top.frame.width, height: top.bar))
-        ripples.still(moment, light: false).render(in: c)
+        ripples.still(moment, heat: sample.degrees, light: false).render(in: c)
         c.restoreGState()
     }
 
@@ -137,5 +137,6 @@ save(picture(mine, calm, open: true, high: 370), "panel")
 for (name, top) in [("size-13", screen(1470, 956, 185, 32)), ("size-13-largest-text", screen(1024, 665, 128, 22)), ("size-15", screen(1710, 1107, 190, 32)),
                     ("size-16", screen(1728, 1117, 185, 32)), ("size-16-more-space", screen(2056, 1329, 220, 38))] {
     save(picture(top, calm, open: false, high: 60), name)
+    save(picture(top, busy, open: false, high: 60), name + "-busy")
     save(picture(top, busy, open: true, high: 440), name + "-open")
 }

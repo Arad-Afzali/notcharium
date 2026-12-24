@@ -9,6 +9,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var item: NSStatusItem!, look: NSKeyValueObservation?, timer: Timer?
     private var options = Options(), load = Load(), measured = false, usage = Terrarium()
     private var top: Top?, light = false, awake = true, trying = 0.0
+    private var degrees: Double?, ticks = 0
 
     func applicationDidFinishLaunching(_ note: Notification) {
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
@@ -49,6 +50,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 glow.show(load)
             }
         }
+        feel()
         turnFans()
         usage = Terrarium.read()
         corner.show(usage, light: light, options: options)
@@ -56,10 +58,20 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if panel.isOpen { panel.update(widgets) }
     }
 
-    /// The ripples follow the fans, or for a few seconds the button in Settings.
+    /// The ripples follow the fans and the chip's temperature, or for a few seconds the button in Settings.
     private func turnFans() {
         guard ripples.window.isVisible else { return }
-        ripples.show(CACurrentMediaTime() < trying ? [0.6, 0.6] : fans.read(), light: light, strength: options.strength)
+        let trying = CACurrentMediaTime() < trying
+        ripples.show(!options.fans ? [] : trying ? [0.6, 0.6] : fans.read(), heat: !options.heat ? nil : trying ? 92 : degrees, from: options.from,
+                     light: light, strength: options.strength)
+    }
+    /// The temperature jumps up and down with every small thing the Mac does; this follows it
+    /// calmly. Each third time is enough, since many sensors have to be asked.
+    private func feel() {
+        guard options.heat, ripples.window.isVisible else { degrees = nil; ticks = 0; return }
+        defer { ticks += 1 }
+        guard ticks % 3 == 0, let new = fans.temperature() else { return }
+        degrees = degrees.map { $0 + 0.3 * (new - $0) } ?? new
     }
     @objc private func tryFans() {
         trying = CACurrentMediaTime() + 12
@@ -76,7 +88,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         glow.window.show(top != nil && options.glow)
         corner.window.show(top != nil && options.corner)
         rings.window.show(top != nil && options.rings)
-        ripples.window.show(top != nil && options.fans)
+        ripples.window.show(top != nil && (options.fans || options.heat))
         turnFans()
         glow.light = light
         glow.options = options
@@ -191,8 +203,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         print("load: cpu \(Int(load.cpu)), gpu \(Int(load.gpu)), memory \(Int(load.memory)), pressure \(load.pressure)")
         print("fans: \(fans.count), turning at \(fans.read().map { "\(Int($0 * 100))%" }), ripples moving \(ripples.moving)", terminator: "")
+        let calm = ripples.glowing
         tryFans()
         print(", and when tried \(ripples.moving)")
+        print("temperature: \(degrees.map { "\(Int($0)) degrees" } ?? "none"), glow \(calm), and when tried \(ripples.glowing)")
         func text(_ u: Usage?) -> String { u.map { "session \($0.session?.percent ?? -1), week \($0.week?.percent ?? -1)" } ?? "none" }
         print("claude: \(text(usage.claude)) | antigravity: \(text(usage.antigravity)) | fresh \(usage.fresh)")
         let start = CACurrentMediaTime()
