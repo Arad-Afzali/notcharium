@@ -5,7 +5,8 @@ status light.
 
 ![The menu bar with soft green, blue and purple light, and two small rings beside the notch](docs/bar.png)
 
-When the Mac is busy, the colours reach further and turn amber or red:
+When the Mac is busy, the colours reach further and turn amber or red. Here the fans are on
+too, so soft waves spread from two points:
 
 ![The same menu bar with longer amber and red light](docs/busy.png)
 
@@ -22,6 +23,10 @@ The pictures are drawn by the app's own code with sample numbers.
 - **Colour along the menu bar:** CPU comes in from the left corner, GPU from the
   right, and memory spreads from the notch to both sides. The colour ends at the
   number: at 50% it reaches halfway. It turns amber, then red, when the Mac is busy.
+- **Soft waves while a fan is on:** pale discs of light spread from one point, like a stone
+  dropped in water. The left fan's point is between CPU and memory, the right one's between
+  memory and GPU. A faster fan sends them more quickly, and with the fans off there is
+  nothing. They stand still in Low Power Mode, or when *Reduce motion* is on.
 - **Two rings beside the notch:** Claude's usage on the left, Antigravity's on the
   right. The outer line is the week, the inner line the 5-hour session. The rings
   turn grey when no new numbers arrive.
@@ -35,7 +40,7 @@ The pictures are drawn by the app's own code with sample numbers.
   closes when the mouse leaves. The rings or the glow hide while it is open. The gear at its
   top right opens Settings.
 
-All of it stands still, like the notch itself: it looks the same on every desktop and in
+All of it stays in its place, like the notch itself: it looks the same on every desktop and in
 full-screen apps, and does not move while those slide past. The app never takes the
 keyboard, and takes clicks only on the open panel.
 
@@ -48,6 +53,7 @@ Settings too, and so does opening the app again while it runs.
   moving it.
 - The icon: it can be hidden, for a cleaner menu bar.
 - The colour: CPU, GPU and memory one by one, and how strong.
+- The fans: the waves on or off, and a button to try them while the fans are off.
 - The usage: as rings or as the corner glow, Claude's and Antigravity's one by one.
 - The panel: which of the three widgets, and how soon it opens.
 
@@ -89,6 +95,8 @@ This needs Xcode.
 ## What it reads
 
 - The load comes from macOS itself, every 2 seconds, and needs no permission.
+- The fans' speeds come from the Mac's own controller, also every 2 seconds and without a
+  permission. The app only reads it and cannot change a fan.
 - The usage comes from the file Agent Terrarium keeps on this Mac,
   `~/.agent-terrarium/state.json`. The app only reads it, and uses only the usages
   and the Mac's heat, fans and swap in it, not the chats or anything else. The working
@@ -109,6 +117,7 @@ This needs Xcode.
 | `Sources/GlowWindow.swift` | draws the colour, as light, so white menu words stay white |
 | `Sources/RingsWindow.swift` | draws the rings |
 | `Sources/CornerWindow.swift` | draws the corner glow |
+| `Sources/FansWindow.swift` | reads the fans, and draws their waves |
 | `Sources/PanelWindow.swift` | the panel that grows out of the notch, and the hovering |
 | `Sources/Icon.swift` | draws the menu bar icon |
 | `icon/build.sh` | draws the app's icon, `Resources/AppIcon.icns` |

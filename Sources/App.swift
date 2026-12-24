@@ -1,13 +1,14 @@
 import AppKit
 
 final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
-    private let glow = Glow(), corner = Corner(), rings = Rings(), panel = Panel(), meter = Meter(), settings = SettingsWindow()
+    private let glow = Glow(), corner = Corner(), rings = Rings(), ripples = Ripples(), panel = Panel(), settings = SettingsWindow()
+    private let meter = Meter(), fans = Fans()
     private lazy var hover = Hover(zone: { [unowned self] in zone }, touch: { [unowned self] in panel.touch($0) },
                                    turn: { [unowned self] in turn($0) })
     private let menu = NSMenu()
     private var item: NSStatusItem!, look: NSKeyValueObservation?, timer: Timer?
     private var options = Options(), load = Load(), measured = false, usage = Terrarium()
-    private var top: Top?, light = false, awake = true
+    private var top: Top?, light = false, awake = true, trying = 0.0
 
     func applicationDidFinishLaunching(_ note: Notification) {
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
@@ -22,6 +23,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let center = NotificationCenter.default
         center.addObserver(self, selector: #selector(place), name: NSApplication.didChangeScreenParametersNotification, object: nil)
         center.addObserver(self, selector: #selector(chosen), name: UserDefaults.didChangeNotification, object: nil)
+        center.addObserver(self, selector: #selector(tryFans), name: SettingsView.tryFans, object: nil)
         let screens = NSWorkspace.shared.notificationCenter
         screens.addObserver(self, selector: #selector(slept), name: NSWorkspace.screensDidSleepNotification, object: nil)
         screens.addObserver(self, selector: #selector(woke), name: NSWorkspace.screensDidWakeNotification, object: nil)
@@ -39,7 +41,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func woke() { awake = true; place(); tick() }
     /// Every two seconds, but not with the display off, the lid closed or both switched off.
     @objc private func tick() {
-        guard awake, glow.window.isVisible || corner.window.isVisible || rings.window.isVisible || panel.isOpen else { return }
+        guard awake, glow.window.isVisible || ripples.window.isVisible || corner.window.isVisible || rings.window.isVisible || panel.isOpen else { return }
         if let new = meter.read() {
             measured = true
             if new.differs(from: load) {
@@ -47,15 +49,26 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 glow.show(load)
             }
         }
+        turnFans()
         usage = Terrarium.read()
         corner.show(usage, light: light, options: options)
         rings.show(usage, light: light)
         if panel.isOpen { panel.update(widgets) }
     }
 
+    /// The ripples follow the fans, or for a few seconds the button in Settings.
+    private func turnFans() {
+        guard ripples.window.isVisible else { return }
+        ripples.show(CACurrentMediaTime() < trying ? [0.6, 0.6] : fans.read(), light: light)
+    }
+    @objc private func tryFans() {
+        trying = CACurrentMediaTime() + 12
+        turnFans()
+    }
+
     @objc private func place() {
         top = Top.find()
-        if let top { glow.place(top); corner.place(top); rings.place(top); panel.place(top, widgets: options.widgets.count) }
+        if let top { glow.place(top); ripples.place(top); corner.place(top); rings.place(top); panel.place(top, widgets: options.widgets.count) }
         show()
     }
 
@@ -63,6 +76,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         glow.window.show(top != nil && options.glow)
         corner.window.show(top != nil && options.corner)
         rings.window.show(top != nil && options.rings)
+        ripples.window.show(top != nil && options.fans)
+        turnFans()
         glow.light = light
         glow.options = options
         glow.draw()
@@ -87,6 +102,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func turn(_ open: Bool) {
         rings.window.hide(open)   // the widgets say the same, larger
         corner.window.hide(open)
+        ripples.window.hide(open)   // the panel would cut them in half
         open ? panel.open(widgets) : panel.close()
         if open { tick() }
     }
@@ -155,14 +171,14 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         print("screen \(Int(top.frame.width)) wide, menu bar \(top.bar) high, notch \(top.notch), menu bar is \(light ? "light" : "dark")")
         let beside = options.rings ? rings.window : corner.window
         print("beside the notch: \(options.usage ? options.style.rawValue : "nothing"), only that \(rings.window.isVisible == options.rings && corner.window.isVisible == options.corner)")
-        let mine = [glow.window.windowNumber, corner.window.windowNumber, rings.window.windowNumber]
+        let mine = [glow.window.windowNumber, ripples.window.windowNumber, corner.window.windowNumber, rings.window.windowNumber]
         let taken = stride(from: top.frame.minX + 20, to: top.frame.maxX, by: 40).filter {
             mine.contains(NSWindow.windowNumber(at: CGPoint(x: $0, y: top.frame.maxY - 15), belowWindowWithWindowNumber: 0))
         }
         print("clicks this app would take along the menu bar: \(taken.count) of \(Int(top.frame.width) / 40)")
         print("takes the keyboard: \(NSApp.isActive || rings.window.isKeyWindow)")
         // a window in the fixed layer belongs to no desktop
-        let windows = [glow.window] + (options.usage ? [beside] : [])
+        let windows = [glow.window, ripples.window] + (options.usage ? [beside] : [])
         func held() -> Bool { windows.allSatisfy { $0.isVisible && !$0.isOnActiveSpace } }
         print("fixed layer works \(FixedLayer.works), they are in it \(held())", terminator: "")
         windows.forEach { $0.show(false) }
@@ -174,6 +190,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             print("  switched the other way \(Login.set(!was)), and back \(Login.set(was)), as before \(Login.on == was)")
         }
         print("load: cpu \(Int(load.cpu)), gpu \(Int(load.gpu)), memory \(Int(load.memory)), pressure \(load.pressure)")
+        print("fans: \(fans.count), turning at \(fans.read().map { "\(Int($0 * 100))%" }), ripples moving \(ripples.moving)", terminator: "")
+        tryFans()
+        print(", and when tried \(ripples.moving)")
         func text(_ u: Usage?) -> String { u.map { "session \($0.session?.percent ?? -1), week \($0.week?.percent ?? -1)" } ?? "none" }
         print("claude: \(text(usage.claude)) | antigravity: \(text(usage.antigravity)) | fresh \(usage.fresh)")
         let start = CACurrentMediaTime()

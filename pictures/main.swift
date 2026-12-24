@@ -33,7 +33,7 @@ func wait(_ seconds: Double, until done: () -> Bool = { false }) {
 }
 
 /// The top of a screen, at two pixels a point.
-func picture(_ top: Top, _ sample: Sample, open: Bool, high: CGFloat, style: Options.Style = .rings) -> NSBitmapImageRep {
+func picture(_ top: Top, _ sample: Sample, open: Bool, high: CGFloat, style: Options.Style = .rings, moment: Double = 0.15) -> NSBitmapImageRep {
     let W = Int(top.frame.width) * 2, H = Int(high) * 2
     let c = CGContext(data: nil, width: W, height: H, bitsPerComponent: 8, bytesPerRow: W * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
                       bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)!
@@ -65,6 +65,16 @@ func picture(_ top: Top, _ sample: Sample, open: Bool, high: CGFloat, style: Opt
             for shift: UInt32 in [0, 8, 16] { sum |= min(255, (over >> shift & 255) + (under >> shift & 255) * rest / 255) << shift }
             out[y * W + x] = sum
         }
+    }
+
+    if sample.fans[0][0] > 0 && !open {
+        let ripples = Ripples()
+        ripples.place(top)
+        c.saveGState()
+        c.translateBy(x: 0, y: high - top.bar)
+        c.clip(to: CGRect(x: 0, y: 0, width: top.frame.width, height: top.bar))
+        ripples.still(moment, light: false).render(in: c)
+        c.restoreGState()
     }
 
     func black(_ r: CGRect, _ radius: CGFloat) {

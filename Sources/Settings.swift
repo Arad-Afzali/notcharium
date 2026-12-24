@@ -19,6 +19,7 @@ struct Options: Equatable {
     var rings: Bool { usage && style == .rings }
     var corner: Bool { usage && style == .corner }
     var glow, cpu, gpu, memory: Bool, strength: Strength
+    var fans: Bool
     var panel: Bool, widgets: [String], wait: Wait   // the widgets by their names in the page
 
     /// Up to 0.2 the app had another name inside, and macOS kept the choices under that.
@@ -29,7 +30,7 @@ struct Options: Equatable {
         }
     }
 
-    static let switches = ["icon", "rings", "claudeRing", "antigravityRing", "glow", "cpu", "gpu", "memory",
+    static let switches = ["icon", "rings", "claudeRing", "antigravityRing", "glow", "cpu", "gpu", "memory", "fans",
                            "panel", "claudeWidget", "macWidget", "antigravityWidget"]
 
     init(_ store: UserDefaults = .standard) {
@@ -45,6 +46,7 @@ struct Options: Equatable {
         cpu = on("cpu")
         gpu = on("gpu")
         memory = on("memory")
+        fans = on("fans")
         strength = Strength(rawValue: store.string(forKey: "strength") ?? "") ?? .normal
         panel = on("panel")
         widgets = ["claude", "mac", "antigravity"].filter { on($0 + "Widget") }
@@ -65,6 +67,8 @@ enum Login {
 }
 
 struct SettingsView: View {
+    static let tryFans = Notification.Name("tryFans")
+    private static let hasFans = Fans().count > 0
     @State private var login = Login.on
     @State private var blocked = Login.blocked
     @State private var refused = false
@@ -77,6 +81,7 @@ struct SettingsView: View {
     @AppStorage("cpu") private var cpu = true
     @AppStorage("gpu") private var gpu = true
     @AppStorage("memory") private var memory = true
+    @AppStorage("fans") private var fans = true
     @AppStorage("strength") private var strength = Options.Strength.normal
     @AppStorage("panel") private var panel = true
     @AppStorage("claudeWidget") private var claudeWidget = true
@@ -114,6 +119,14 @@ struct SettingsView: View {
                     Picker("Strength", selection: $strength) { ForEach(Options.Strength.allCases, id: \.self) { Text($0.rawValue) } }
                         .pickerStyle(.segmented)
                 }.disabled(!glow)
+            }
+            Section {
+                HStack {
+                    Toggle("Soft waves while a fan is on", isOn: $fans)
+                    Button("Try it") { NotificationCenter.default.post(name: SettingsView.tryFans, object: nil) }.disabled(!fans)
+                }.disabled(!SettingsView.hasFans)
+            } header: { Text("Fans") } footer: {
+                Text(SettingsView.hasFans ? "A faster fan sends them more quickly." : "This Mac has no fans.").foregroundStyle(.secondary)
             }
             Section {
                 Toggle("Show the usage", isOn: $usage)

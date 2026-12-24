@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 
 var failed = 0
 func check(_ name: String, _ ok: Bool) { print(ok ? "ok    " : "FAILED", name); if !ok { failed += 1 } }
@@ -57,6 +57,24 @@ check("its line starts where the notch's rounded corner ends", Corner.share(Corn
 let below = stride(from: 27.0, through: 38, by: 0.5).map { Corner.share(Corner.line(2, $0).along, percent: 100) }
 check("its glow fades out below that", below[0] > 0.5 && below.last! < 0.01 && zip(below, below.dropFirst()).allSatisfy { $0 >= $1 && $0 - $1 < 0.1 })
 
+// the fans and their waves
+let parts = (0...200).map { Double($0) / 200 }
+check("the fan controller's numbers are read right", Fans.number(type: "flt ", [0x00, 0xA0, 0x11, 0x45]) == 2330 && Fans.number(type: "fpe2", [0x1C, 0x20, 0, 0]) == 1800
+    && Fans.number(type: "ui8 ", [2, 0, 0, 0]) == 2 && Fans.number(type: "what", [1, 2, 3, 4]) == nil && Fans.number(type: "flt ", [0, 0, 0xC0, 0x7F]) == nil)
+check("a wave only grows, and is gone at both ends of its way", zip(parts, parts.dropFirst()).allSatisfy { Ripples.wave(at: $0).size < Ripples.wave(at: $1).size }
+    && Ripples.wave(at: 0).strength == 0 && Ripples.wave(at: 1).strength == 0 && abs(Ripples.wave(at: 1).size - 1) < 0.001)
+check("its picture has no edge", Ripples.disc(1) == 0 && Ripples.source(1) == 0 && zip(parts, parts.dropFirst()).allSatisfy { abs(Ripples.disc($0) - Ripples.disc($1)) < 0.03 })
+check("a faster fan sends them more quickly", Ripples.pace(1) > 2 * Ripples.pace(0.1))
+let ripples = Ripples()
+ripples.place(Top(frame: CGRect(x: 0, y: 0, width: 1800, height: 1169), bar: 39, notch: 790...1010, depth: 38))
+ripples.show([0, 0], light: false)
+check("nothing moves while the fans are off", !ripples.moving)
+ripples.show([0.4, 0], light: false)
+check("they move while one is on", ripples.moving || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion || ProcessInfo.processInfo.isLowPowerModeEnabled)
+ripples.show([0, 0], light: false)
+RunLoop.main.run(until: Date() + 1.6)
+check("and nothing is left moving once it stops", !ripples.moving)
+
 // a glide costs as many pictures as it needs
 func look(_ cpu: Double) -> Glow.Look { Glow.Look(Load(cpu: cpu, gpu: 10, memory: 50)) }
 check("a small change takes few pictures, a big one or a new colour all", look(20).frames(to: look(22)) == 10 && look(20).frames(to: look(60)) == 33
@@ -112,6 +130,10 @@ for (name, top) in macs {
     let rings = top.beside(), ring = 28 * top.scale
     check("\(name): the rings fit beside the notch and in the menu bar", ring <= top.depth && rings.minY >= top.frame.maxY - top.bar
         && abs(rings.midX - top.frame.midX) < 1)
+    let point = Ripples.points(top), far = Ripples.wide * top.scale
+    let cut = parts.map { u in Ripples.disc(top.bar / (Ripples.high * top.scale * Ripples.wave(at: u).size)) * Ripples.wave(at: u).strength * Double(Ripples.strength) }.max()!
+    check("\(name): the fans' waves dissolve inside the menu bar, clear of the notch", cut < 0.02 && point[0] - far > 0
+        && point[0] + far < top.notch.lowerBound && point[1] - far > top.notch.upperBound)
     for widgets in 1...3 {
         let panel = Panel.Layout(top, widgets: widgets)
         check("\(name): the panel with \(widgets) fits, below the notch", panel.size.width <= top.frame.width - 20 && panel.size.height < top.frame.height / 2
