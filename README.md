@@ -5,10 +5,14 @@ status light.
 
 ![The menu bar with soft green, blue and purple light, and two small rings beside the notch](docs/bar.png)
 
-When the Mac is busy, the colours reach further and turn amber or red. Here the chip is hot
-and the fans are on too, so soft waves carry the warmth away from two points:
+When the Mac is busy, the colours reach further and turn amber or red:
 
-![The same menu bar with longer amber and red light](docs/busy.png)
+![The same menu bar with longer amber and red light, and a warm glow at two points](docs/busy.png)
+
+When the chip gets warm, two points on the top edge start to glow. If a fan turns on, its waves
+carry the warmth away. This is one of the points close up:
+
+![Three close-ups: a small gold glow, then orange waves that turn blue on their way out, then only pale blue waves](docs/fans.png)
 
 Instead of the rings, a soft glow around the corners of the notch can show the usage:
 
@@ -27,9 +31,9 @@ The pictures are drawn by the app's own code with sample numbers.
   dropped in water. The left fan's point is between CPU and memory, the right one's between
   memory and GPU. A faster fan sends them more quickly. They stand still in Low Power Mode,
   or when *Reduce motion* is on.
-- **Warm glow when the chip is warm:** the same two points glow, from gold at 55 °C to
-  red at 100 °C. You choose from which temperature on. The fans' waves then start in that colour and are ice blue on their way out,
-  as if the fan blew the warmth away.
+- **Warm glow when the chip is warm:** the same two points glow, gold at 55 °C and red at
+  100 °C. The fans' waves then start in that colour and are ice blue on their way out. The glow
+  is there without a fan too, and you choose at which temperature it starts.
 - **Two rings beside the notch:** Claude's usage on the left, Antigravity's on the
   right. The outer line is the week, the inner line the 5-hour session. The rings
   turn grey when no new numbers arrive.
@@ -55,17 +59,24 @@ Settings too, and so does opening the app again while it runs.
 - Start at login. macOS starts the app from where it is now, so switch this on again after
   moving it.
 - The icon: it can be hidden, for a cleaner menu bar.
-- The colour: CPU, GPU and memory one by one, and how strong. The strength counts for the fans and the warmth too.
-- Fans and temperature: the waves and the warm glow on or off, from which temperature it glows (55, 65, 75 or 85 °C), four sizes, and a button to try them while the Mac is cool.
+- The colour: CPU, GPU and memory one by one, and how strong. The strength counts for the fans
+  and the warmth too.
+- Fans and temperature: the waves and the warm glow on or off, the temperature where the glow
+  starts (55, 65, 75 or 85 °C), and four sizes. *Try it* shows them for a few seconds while the
+  Mac is cool.
 - The usage: as rings or as the corner glow, Claude's and Antigravity's one by one.
 - The panel: which of the three widgets, and how soon it opens.
+
+<img src="docs/settings.png" width="400" alt="The Settings window with all its switches">
 
 ## Needs
 
 - A MacBook with a notch, and macOS 14 or later.
+- For the waves: a MacBook with fans. A MacBook Air has none, but the warm glow is made to
+  work there too (not tried on one yet).
 - For the rings, the corner glow and the usage widgets: [Agent Terrarium](https://github.com/Arad-Afzali/agent-terrarium)
-  running on the same Mac. The colour works without it, and Settings can switch the
-  usage off.
+  running on the same Mac. The colour, the fan waves and the warm glow work without it, and
+  Settings can switch the usage off.
 
 It fits every MacBook with a notch, 13 to 16 inches, at any resolution: it asks macOS where
 the notch is, and everything follows its size. It is in daily use only on a 14-inch MacBook

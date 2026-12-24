@@ -85,6 +85,7 @@ enum Login {
 struct SettingsView: View {
     static let tryFans = Notification.Name("tryFans")
     private static let controller = Fans(), hasFans = controller.count > 0, canFeel = controller.canFeel
+    var high = SettingsView.room
     @State private var login = Login.on
     @State private var blocked = Login.blocked
     @State private var refused = false
@@ -182,9 +183,8 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .toggleStyle(.switch)
         .controlSize(.small)
-        .frame(width: 400, height: SettingsView.room)   // it scrolls where the screen is too low for all of it
+        .frame(width: 400, height: high)   // it scrolls where the screen is too low for all of it
         .fixedSize()
         // it can also be changed in System Settings
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in look() }
@@ -203,7 +203,7 @@ struct SettingsView: View {
 /// The one ordinary window of this app.
 final class SettingsWindow {
     private lazy var window: NSWindow = {
-        let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView()))
+        let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView().toggleStyle(.switch)))
         window.title = "Notcharium"
         window.styleMask = [.titled, .closable]
         window.isReleasedWhenClosed = false

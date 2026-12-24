@@ -9,4 +9,4 @@ mkdir -p docs build/sizes
 cp Resources/panel.html "$out/"
 swiftc -O -swift-version 5 $(ls Sources/*.swift | grep -v App.swift) pictures/main.swift -o "$out/pictures"
 "$out/pictures" build/sizes
-cp build/sizes/{bar,busy,corner,panel}.png docs/
+cp build/sizes/{bar,busy,fans,corner,panel,settings}.png docs/
